@@ -321,6 +321,24 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
 #products button{gap:6px;padding:7px 12px}
 #canvas:has(+#products:not([hidden])){height:155px}
 #canvas .reduced{font-family:Book,serif}
+#arrange{gap:7px}
+#summary .iuc{font-size:17px;color:var(--ink);margin-left:2px}
+#paths{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;justify-content:center;padding:12px var(--pad) 1px;color:var(--soft)}
+.path-picker{gap:7px}
+.path-picker button{border-color:var(--line);padding:5px 11px;min-height:33px}
+.path-picker .math{font-size:19px;color:color-mix(in srgb,var(--c) 86%,black)}
+.path-picker button[aria-pressed=true]:not([data-side="-1"]){border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,white)}
+.direct-key{width:23px;border-top:3px dashed #8b34c6}
+.path-key{font-size:13px;text-align:center;max-width:100%;overflow:auto}
+.path-key .math{font-size:18px;color:var(--ink)}
+#canvas .path-edge{pointer-events:none}
+@media(max-width:550px){
+  .path-picker{gap:4px;flex-wrap:wrap;justify-content:center}
+  .path-picker button{padding:5px 7px;font-size:12px;gap:4px}
+  .path-picker .math{font-size:17px}
+  .direct-key{width:13px}
+  #paths{padding-top:2px}
+}
 
 </style>
 </head>
@@ -396,8 +414,12 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
         <div class="flex"><h3>Generators</h3><div class="flex" id="choices"></div>
         <button data-action="add" class="add">＋ Add generator</button>
         <button data-action="restore" title="Restore default generators" aria-label="Restore default generators"><span data-icon="reset"></span></button></div>
-        <button data-action="sets" class="set-picker" aria-haspopup="dialog">Generating sets<span data-icon="chevron"></span></button>
+        <div class="flex">
+          <label id="arrange" hidden title="Put the two involutions on the sides of each box"><input type="checkbox" id="rearrange">Rearrange</label>
+          <button data-action="sets" class="set-picker" aria-haspopup="dialog">Generating sets<span data-icon="chevron"></span></button>
+        </div>
       </div>
+      <div id="paths" hidden></div>
       <div id="canvas" class="scene"></div>
       <div id="products" hidden></div>
       <div id="summary"></div>
@@ -496,6 +518,20 @@ const Frieze = (() => {
     const moves=rtl?[inv(x),y,x]:[x,y,inv(x)];
     return [moves,[product(moves)]];
   }
+  // Resolve each arrow of the square into edges of the selected Cayley
+  // graph. In particular the conjugate need not itself be a generator.
+  function conjugationPaths([moves,[result]],H){
+    const first=moves[0],second=mul(first,moves[1]);
+    return [...moves,result].map((move,i)=>{
+      const from=[one,first,second,one][i],to=mul(from,move);
+      // Prefer h t^j (or r t^j) for the direct side when shortest paths
+      // tie. This separates it from the initial translation in the square.
+      const gens=i===3?[...H.gens].sort((a,b)=>(b.f&1)-(a.f&1)):H.gens;
+      const steps=path(from,to,gens),points=[from];
+      if(steps)for(const step of steps)points.push(mul(points.at(-1),step));
+      return {from,to,move,steps,points};
+    });
+  }
   function conjugationChoices(A){
     const mirrors=[h,E(1,1),r,E(1,3)].filter(A.has);
     const shifts=(A.has(t)?[t,inv(t),E(2),E(-2),g,inv(g)]:[g,inv(g),E(2),E(-2)]).filter(A.has);
@@ -536,7 +572,7 @@ const Frieze = (() => {
     }
     return null;
   }
-  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path,conjugation,conjugationChoices,alternatingLine};
+  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path,conjugation,conjugationChoices,conjugationPaths,alternatingLine};
 })();
 if(typeof module!=='undefined')module.exports=Frieze;
 
@@ -641,7 +677,9 @@ const Draw=(()=>{
     if(number!==null){
       const str=num(number),size=Math.min(15,(moon?24:34)/str.length);
       const offset=moon?8:0;
-      digit='<text class="motif-number" x="'+(x+offset*sx(a)*scale)+'" y="'+(y-sy(a)*23*scale)+'" font-size="'+size*scale+'" text-anchor="middle" dominant-baseline="central" fill="#241906" stroke="'+(shape==='diamond'?'none':'#fff3d1')+'" stroke-width="2.1" paint-order="stroke">'+str+'</text>';
+      const outline=shape==='F'||shape==='foot'?' stroke="#fff3d1" stroke-width="2.1" paint-order="stroke"':'';
+      const width=moon&&str.length>1?' textLength="'+12*scale+'" lengthAdjust="spacingAndGlyphs"':'';
+      digit='<text class="motif-number" x="'+(x+offset*sx(a)*scale)+'" y="'+(y-sy(a)*23*scale)+'" font-size="'+size*scale+'" text-anchor="middle" dominant-baseline="central" fill="#241906"'+outline+width+'>'+str+'</text>';
     }
     return '<g transform="translate('+x+' '+y+') scale('+sx(a)*scale+' '+sy(a)*scale+')">'+border+
       '<path d="'+paths[shape]+'" fill="'+fill+'" stroke="#643910" stroke-linejoin="round" stroke-width="1.15"/>'+dot+'</g>'+digit;
@@ -757,11 +795,39 @@ const Draw=(()=>{
     return (rtl?items.reverse():items).join('')||'1';
   }
   const palette=['#9ae0cf','#fbbacc','#bad2ff','#ffda88','#ddc2fc','#bddf83','#a6e5ff','#ffc494'];
-  function layout(S){
+  // h and v already run along the sides of a box. When r replaces one
+  // of them, swap the two corners opposite the unchanged side.
+  function crossedBox(H){
+    if(H.type!==1||H.gens.length!==3||!H.gens.some(a=>!a.f))return null;
+    const turn=H.gens.find(a=>a.f===3);
+    if(!turn)return null;
+    if(H.gens.some(a=>eq(a,Frieze.v)))return {turn,swap:'bottom'};
+    if(H.gens.some(a=>eq(a,E(turn.n,1))))return {turn,swap:'back'};
+    return null;
+  }
+  function layout(S,w){
     const P=S.view==='only'?S.H:S.A;
     const line=(P===S.H||S.H.indexIn(P)===1)?S.line:null;
-    const dx=(line?114:P.X&&P.V?136:120)*S.graph.zoom;
-    return {P,line,dx,coordinate:line?line.coordinate:a=>P.coords(a).k};
+    const box=P.X&&P.V,arrange=S.rearrange&&crossedBox(S.H);
+    // A shifted h_i or r_i moves both reversing rows by the same amount.
+    const offset=arrange?(arrange.turn.n-P.X.n)/P.step:0;
+    function coords(a){
+      const {k,i,j}=P.coords(a);
+      if(!arrange)return {k,i,j};
+      return {k:k+i*offset,i:arrange.swap==='back'?i^j:i,j:arrange.swap==='bottom'?j^i:j};
+    }
+    const at=(k,i,j)=>P.at(k-i*offset,i,j);
+    const coordinate=line?line.coordinate:a=>coords(a).k;
+    let spacing=line?114:box?136:120,center=S.graph.pan;
+    if(S.trace&&w){
+      const xs=[0];
+      for(const {points,available} of S.trace)if(available)for(const a of points)xs.push(coordinate(a));
+      const min=Math.min(...xs),max=Math.max(...xs);
+      center+=(min+max)/2;
+      const span=max-min+(box?.4:0);
+      if(span)spacing=Math.min(spacing,Math.max(52,(w-105)/span));
+    }
+    return {P,line,dx:spacing*S.graph.zoom,coordinate,coords,at,center};
   }
   function alternatingWord(S,index){
     if(!index)return '1';
@@ -772,25 +838,45 @@ const Draw=(()=>{
     const even=pairs>2?'('+a+b+')<sup>'+pairs+'</sup>':(a+b).repeat(pairs);
     return even+(length%2?a:'');
   }
+  function tracePaths(S){
+    const nodes=new Set(),edges=new Map(),start=S.trace[S.side]?.from||one;
+    const end=S.trace[S.side]?.to||S.trace[3].to;
+    for(const [side,{points,available}] of S.trace.entries()){
+      if((S.side!==-1&&side!==S.side)||(side===3&&S.hideAnswer))continue;
+      if(!available)continue;
+      points.forEach((a,i)=>{
+        nodes.add(key(a));
+        if(!i)return;
+        const b=points[i-1],id=key(b)+'/'+key(a),reverse=key(a)+'/'+key(b);
+        const edge=edges.get(id)||{};
+        if(side===3)edge.direct=true;
+        else edge.composite=true;
+        edges.set(id,edge);edges.set(reverse,edge);
+      });
+    }
+    return {nodes,edges,start,end};
+  }
   function graph(S,w,h,anim){
-    const {A,H,opts:o}=S,{P,line:chain,dx}=layout(S);
+    const {A,H,opts:o}=S,{P,line:chain,dx,coords,at,center}=layout(S,w);
+    const trace=S.trace?tracePaths(S):null;
+    if(trace)anim=null;
     const box=P.X&&P.V, zoom=S.graph.zoom;
-    const depth=box?Math.min(dx*.38,h*.21):0;
+    const depth=box?Math.min(Math.max(dx*.38,Math.min(32,dx/2)),h*.21):0;
     const dy=Math.min(h-68-depth,124*zoom),top=(h-(P.X||P.V?dy:0)+depth)/2;
     const position=a=>{
-      if(chain)return {x:w/2+(chain.coordinate(a)-S.graph.pan)*dx,y:h/2-6};
-      const {k,i,j}=P.coords(a);
-      return {x:w/2+(k-S.graph.pan)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
+      if(chain)return {x:w/2+(chain.coordinate(a)-center)*dx,y:h/2-6};
+      const {k,i,j}=coords(a);
+      return {x:w/2+(k-center)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
     };
     const half=w/2/dx+1,vertices=[];
-    for(let k=P.d?Math.ceil(S.graph.pan-half):0;k<=(P.d?S.graph.pan+half:0);k++){
+    for(let k=P.d?Math.ceil(center-half):0;k<=(P.d?center+half:0);k++){
       if(chain)vertices.push(chain.at(k));
-      else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(P.at(k,i,j));
+      else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(at(k,i,j));
     }
     let bands='',nodes='',hint='';
-    // The v and r rows are behind the 1 and h rows. Paint each entire
-    // plane in depth order so a crossing always hides the farther edge.
-    const layers=['','',''];
+    // Paint each plane in depth order, even after a row swap. The lit
+    // paths get their own layers above the faded background.
+    const layers=['','',''],lit=['','',''];
     const selected=S.view==='highlight'&&!S.cosets;
     const cosets=new Map([[key(one),0]]);
     if(S.cosets&&H.indexIn(A)<=palette.length){
@@ -806,7 +892,7 @@ const Draw=(()=>{
     };
     const trail=new Set();
     let prev=one;
-    for(const move of S.moves){
+    for(const move of trace?[]:S.moves){
       const next=mul(prev,move);
       trail.add(key(prev)+'/'+key(next));trail.add(key(next)+'/'+key(prev));prev=next;
     }
@@ -829,10 +915,11 @@ const Draw=(()=>{
         if(eq(inv(b),b)&&(tx<0||!tx&&ty<0))continue;
         if(!tx&&!ty)continue;
         const directed=!eq(b,inv(b));
-        const seen=trail.has(key(a)+'/'+key(c));
+        const id=key(a)+'/'+key(c),edge=trace?.edges.get(id);
+        const seen=trail.has(id);
         const live=currentMove&&(eq(a,S.current)&&eq(b,currentMove)||eq(c,S.current)&&eq(inv(b),currentMove));
         if(index>=H.gens.length&&!live)continue;
-        const color=generatorColor(S,b), sw=live?5:seen?3.8:chain?3.3:2.55;
+        const color=generatorColor(S,b), sw=live?5:edge?.composite?4.5:edge||seen?3.8:chain?3.3:2.55;
         // Long jumps have their own arched track above/below the row.
         const long=Math.abs(tx)>dx*1.52;
         const arc=long&&!P.X&&!P.V&&H.gens.length===2;
@@ -840,7 +927,7 @@ const Draw=(()=>{
         const mx=(x+end.x)/2,my=(y+end.y+bend)/2;
         const d='M'+x+' '+y+'Q'+mx+' '+(my+bend/2)+' '+end.x+' '+end.y;
         const line=(stroke,width)=>'<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"/>';
-        if(S.cosets||selected&&member)bands+=line(tint,14);
+        if(!trace&&(S.cosets||selected&&member))bands+=line(tint,14);
         const angle=Math.atan2(ty,tx)*180/Math.PI;
         // Offset opposing glides so the arrowheads don't collide at a crossing.
         const shift=ty&&directed&&!long?(Math.abs(tx)>dx?.21:.16):0;
@@ -848,32 +935,46 @@ const Draw=(()=>{
         let body=line('white',sw+3.5)+line(color,sw)+arrow;
         if(chain||long||moves.filter(m=>family(m)===family(b)).length>1)
           body+='<foreignObject x="'+(mx-25)+'" y="'+(my+(arc?(bend<0?-25:3):bend<0?3:-25))+'" width="50" height="22"><div class="edge-name" style="color:'+color+'">'+math(generatorName(S,b))+'</div></foreignObject>';
-        const layer=box?2-P.coords(a).j-P.coords(c).j:1;
-        if(live){
+        const layer=box?2-coords(a).j-coords(c).j:1;
+        if(edge){
+          // Keep the generator colors and arrowheads. The fourth side
+          // runs beside them, even on edges shared by the two routes.
+          if(edge.direct){
+            const side=ty?Math.sign(ty):Math.sign(tx)*(arc?-Math.sign(bend):!chain&&y<h/2?-1:1);
+            const offset=side*8/Math.hypot(tx,ty),ox=-ty*offset,oy=tx*offset;
+            body+='<path class="direct-path" transform="translate('+ox+' '+oy+')" d="'+d+'" fill="none" stroke="#8b34c6" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="5 6"/>';
+          }
+          lit[layer]+='<g class="path-edge" data-edge="'+id+'">'+body+'</g>';
+        }else if(live){
           layers[layer]+=line('#ffd35c',10)+body;
           const p=eq(a,S.current)?anim.q:1-anim.q;
           hint='<circle cx="'+(x+p*tx)+'" cy="'+(y+p*ty+2*p*(1-p)*bend)+'" r="7" fill="#ffce27" stroke="#76550a" stroke-width="1.5"/>';
         }
-        else layers[layer]+='<g opacity="'+opacity+'">'+body+'</g>';
+        else layers[layer]+='<g opacity="'+(trace?.2:opacity)+'">'+body+'</g>';
       }
       if(!visible.has(key(a)))continue;
-      const active=eq(S.current,a),saved=S.saved&&eq(Frieze.product(S.saved),a);
+      const onPath=trace?.nodes.has(key(a)),masked=trace&&S.hideAnswer&&eq(a,S.trace[3].to);
+      const active=trace?onPath&&eq(a,trace.start):eq(S.current,a),saved=S.saved&&eq(Frieze.product(S.saved),a);
+      const goal=onPath&&eq(a,trace.end);
       const reduced=chain?alternatingWord(S,chain.coordinate(a)):'';
       const geometric=chain?generatorName(S,a):label(a);
-      const title=chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
-      const scale=Math.min(1,zoom*1.2),radius=(box?20:21)*scale;
+      const title=masked?'?':chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
+      const scale=Math.min(1,zoom*1.2,box?depth/32:dx/62),radius=(box?20:21)*scale;
       const wide=title.replace(/<[^>]+>/g,'').length;
       const size=Math.max(10,Math.min(20,58/wide))*scale;
-      const circle='<circle class="hit" r="'+radius+'" fill="'+(active?'#fff4bd':tint)+'" stroke="'+(active?'#e9ac00':saved?'#08695f':eq(a,one)?'#226a60':'#8398a5')+'" stroke-width="'+(active||saved?3:1.3)+'"/>';
+      const fill=active?'#fff4bd':goal?'#f3e9ff':onPath?'white':tint;
+      const border=active?'#e9ac00':goal?'#8b34c6':saved?'#08695f':onPath?'#405d6f':eq(a,one)?'#226a60':'#8398a5';
+      const circle='<circle class="hit" r="'+radius+'" fill="'+fill+'" stroke="'+border+'" stroke-width="'+(active||saved||goal?3:onPath?2:1.3)+'"/>';
       const badge=saved||active&&S.saved?'<text x="17" y="-16" font-size="13" fill="#08695f">'+(saved&&active?'A=B':saved?'A':'B')+'</text>':'';
-      const secondLabel=chain&&Math.abs(chain.coordinate(a))>=2?
+      const secondLabel=chain&&!masked&&Math.abs(chain.coordinate(a))>=2?
         '<foreignObject x="'+(-dx/2)+'" y="27" width="'+dx+'" height="32" pointer-events="none"><div class="node-label reduced" style="font-size:'+Math.min(18,dx/6)+'px">'+math(o.words?geometric:reduced)+'</div></foreignObject>':'';
       const content=circle+'<foreignObject x="-40" y="-17" width="80" height="34" pointer-events="none"><div class="node-label" style="font-size:'+size+'px">'+math(title)+'</div></foreignObject>'+badge+secondLabel;
-      nodes+='<g transform="translate('+x+' '+y+')" opacity="'+(active?1:opacity)+'">'+button(a,describe(a),content,'node')+'</g>';
+      const intensity=trace?(onPath?1:.28):active?1:opacity;
+      nodes+='<g transform="translate('+x+' '+y+')" opacity="'+intensity+'">'+button(a,masked?'Hidden result':describe(a),content,'node')+'</g>';
     }
-    return svg(w,h,bands+layers.join('')+nodes+hint);
+    return svg(w,h,bands+layers.join('')+lit.join('')+nodes+hint);
   }
-  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,generatorName,generatorColor,generatorInk};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,crossedBox,generatorName,generatorColor,generatorInk};
 })();
 
 </script>
@@ -912,14 +1013,16 @@ const Draw=(()=>{
     S.strip.pan=0;
     const {targets,by}=Frieze.conjugationChoices(groups[n]);
     Object.assign(S,{n,A:groups[n],H:subgroup(gens),choices:[...choices[n]],view:'ambient',
-      target:targets[0],by:by[0],hideAnswer:false,
+      target:targets[0],by:by[0],hideAnswer:false,rearrange:false,side:-1,
       pattern:false,cosets:false,saved:null,relation:null,index:0,step:0});
     S.line=Frieze.alternatingLine(S.H);
     for(const a of gens)if(!S.choices.some(b=>eq(a,b)))S.choices.push(a);
     render();
   }
   function changeGens(gens){
-    S.pattern=false;home();S.saved=null;S.relation=null;S.H=subgroup(gens);
+    S.pattern=false;home();S.saved=null;
+    if(!isConjugation())S.relation=null;
+    S.rearrange=false;S.side=-1;S.step=0;S.H=subgroup(gens);
     S.line=Frieze.alternatingLine(S.H);
     if(S.H.indexIn(S.A)===1)S.cosets=false;
     render();
@@ -928,12 +1031,13 @@ const Draw=(()=>{
     const {P,dx,coordinate}=Draw.layout(S), a=S.current;
     if(!P.has(a))return;
     const k=coordinate(a),bounds=$('#canvas').clientWidth/(2*dx)-.65;
-    if(Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
+    if(!isConjugation()&&Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
     const focus=a.n+Frieze.sx(a)*(S.pattern?(S.H.X?.n||0)/2:0);
     if(Math.abs(focus-S.strip.pan)>$('#strip').clientWidth/(276*S.strip.zoom)-.45)S.strip.pan=focus;
   }
-  function scenes(anim=frame){
+  function scenes(anim=frame,playing=false){
     for(const [id,draw] of [['strip',strip],['canvas',graph]]){
+      if(playing&&id==='canvas'&&S.trace)continue;
       const el=$('#'+id+' .drawing');
       const model=id==='strip'&&S.relation&&!S.pattern?{...S,highlight:highlightColumn(selectedPaths())}:S;
       if(el.clientWidth&&el.clientHeight)el.innerHTML=draw(model,el.clientWidth,el.clientHeight,anim);
@@ -965,6 +1069,8 @@ const Draw=(()=>{
     $$('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===S.view));
     $('#cosets').checked=S.cosets;
     $('#cosets').disabled=S.H.indexIn(S.A)===1;
+    $('#arrange').hidden=!Draw.crossedBox(S.H);
+    $('#rearrange').checked=S.rearrange;
     $('[data-action="relations"]').setAttribute('aria-pressed',!!S.relation);
   }
   function pairPresentation(){
@@ -985,7 +1091,8 @@ const Draw=(()=>{
     const {A,H}=S,index=H.indexIn(A);
     const generators=math('⟨'+(H.gens.map(genInk).join(', ')||'1')+'⟩');
     const facts=opts.reveal?'<div class="facts flex">'+
-      (H.type?math(fri(H.type)+' ≅ '+abstract(H)):'Order '+H.size+' '+math(abstract(H)))+
+      (H.type?math(fri(H.type)+' ≅ '+abstract(H))+'<span>IUC: <i class="iuc">'+iuc[H.type]+'</i></span>':
+        'Order '+H.size+' '+math(abstract(H)))+
       '<span>Index <b>'+(index===Infinity?'∞':index)+'</b></span>'+
       (H.d?'<span>Period '+math(ink(E(H.d)))+'</span>':'')+'</div>':action('reveal','Reveal type');
     $('#summary').innerHTML='<div class="row"><div class="flex result"><h3>Generated subgroup</h3>'+generators+facts+'</div>'+
@@ -994,8 +1101,11 @@ const Draw=(()=>{
       (S.cosets?'<p><span class="dot"></span>Identity component &nbsp; <span class="dot other"></span>'+(index===2?'Other coset':index>8?'Colors repeat outside the identity component':'Other components use additional colors')+'</p>':'');
   }
   function status(){
-    $('#state').innerHTML='Current '+math(S.line?indexed(S.current):label(S.current));
-    const formula=arr=>format(arr)+(arr.length>1?math(' = '+label(product(arr))):'');
+    const masked=isConjugation()&&S.hideAnswer&&eq(S.current,selectedPaths()[1][0]);
+    const current=masked?resultLabel(S.current):S.line?indexed(S.current):label(S.current);
+    $('#state').innerHTML='Current '+math(current);
+    const formula=arr=>masked&&arr.length===1?math(current):
+      format(arr)+(arr.length>1?math(' = '+(masked?current:label(product(arr)))):'');
     $('#calculation').innerHTML=S.saved?'<div>A &nbsp;'+formula(S.saved)+'</div><div>B &nbsp;'+formula(S.moves)+'</div><strong>'+
       (eq(product(S.saved),S.current)?'Same endpoint':'Different endpoints')+'</strong>':
       '<span class="caption">Word</span> '+formula(S.moves);
@@ -1004,7 +1114,7 @@ const Draw=(()=>{
     $('[data-action="replay"]').disabled=!S.moves.length;
     $('[data-action="compare"]').innerHTML=icon('compare',17)+(S.saved?'End comparison':'Compare paths');
     $$('#board button').forEach(el=>el.setAttribute('aria-current',el.dataset.move===key(S.current)));
-    $('#live').textContent=describe(S.current);
+    $('#live').textContent=masked?'Hidden result':describe(S.current);
   }
   function render(){nav();status();summary();relations();scenes()}
   function apply(moves){
@@ -1016,7 +1126,7 @@ const Draw=(()=>{
     busy=true;
     const move=queue.shift(),token=version;
     if(move==='home'){
-      S.current=one;S.moves=[];S.last=null;S.graph.pan=S.strip.pan=0;status();scenes();run();return;
+      S.current=one;S.moves=[];S.last=null;S.strip.pan=0;if(!S.trace)S.graph.pan=0;status();scenes(null,true);run();return;
     }
     const start=performance.now(),duration=reduced.matches?0:queue.length>8?130:Math.min(1050,530+Math.abs(move.n)*74);
     function tick(now){
@@ -1024,10 +1134,10 @@ const Draw=(()=>{
       const u=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
       if(u<1){
         frame={move,q:(1-Math.cos(Math.PI*u))/2};
-        scenes();requestAnimationFrame(tick);return;
+        scenes(frame,true);requestAnimationFrame(tick);return;
       }
       frame=null;S.current=mul(S.current,move);S.moves.push(move);S.last=move;
-      fit();status();if(S.saved)relations();scenes();run();
+      fit();status();if(S.saved)relations();scenes(null,true);run();
     }
     tick(start);
   }
@@ -1138,7 +1248,9 @@ const Draw=(()=>{
     return options[S.n];
   }
   function chooseSet(gens){
+    const keep=isConjugation()?{target:S.target,by:S.by,relation:S.relation,hideAnswer:S.hideAnswer}:null;
     select(S.n,gens);
+    if(keep)Object.assign(S,keep);
     if(S.H.indexIn(S.A)!==1){
       S.view=S.line?'only':'highlight';
       S.cosets=eq(gens[0],g);
@@ -1203,6 +1315,37 @@ const Draw=(()=>{
     if(!S.hideAnswer)return indexed(result);
     if(result.f&1)return letters(Frieze.family(result),'?');
     return '?';
+  }
+  // Keep the whole square in view while the frieze runs. The path
+  // selectors follow the arrows in time order under either convention.
+  function pathControls(){
+    const row=$('#paths');
+    row.hidden=!isConjugation();
+    if(row.hidden){S.trace=null;row.innerHTML='';return}
+    S.trace=Frieze.conjugationPaths(selectedPaths(),S.H);
+    for(const p of S.trace)p.available=!!p.steps&&(S.view!=='only'||S.H.has(p.from));
+    const visible=S.trace.slice(0,S.hideAnswer?3:4);
+    if(!visible[S.side]?.available)S.side=-1;
+    const buttons=visible.map((p,i)=>{
+      const direct=i===3,caption=math(indexed(p.move));
+      const lead=direct?'<span class="caption">or</span>':i?'<span aria-hidden="true">→</span>':'';
+      return lead+'<button data-side="'+i+'" '+pressed(S.side===i)+(p.available?'':' disabled')+
+        ' style="--c:'+(direct?'#8b34c6':col(p.move))+'" title="Highlight path '+(i+1)+'">'+
+        (direct?'<span class="direct-key"></span>':'')+caption+'</button>';
+    }).join('');
+    const chosen=visible[S.side]||visible[3];
+    let note='';
+    if(S.side===-1&&visible.some(p=>!p.available)){
+      note=visible.some(p=>!S.H.has(p.move))?'Some moves are outside the generated subgroup.':
+        'Some paths are too long to show.';
+    }else if(chosen?.steps?.length>20){
+      note=chosen.steps.length+' generator steps';
+    }else if(chosen?.steps?.length>1){
+      note=math(indexed(chosen.move)+' = ')+word(chosen.steps,opts.rtl,genInk);
+    }
+    row.innerHTML='<div class="flex path-picker" role="group" aria-label="Highlight a path through the Cayley graph">'+
+      '<button data-side="-1" '+pressed(S.side===-1)+'>All paths</button>'+buttons+'</div>'+
+      (note?'<div class="path-key">'+note+'</div>':'');
   }
   // Use a common, fixed grid for every picture. The labels travel with
   // their original motifs, so the two routes can be read without playback.
@@ -1294,6 +1437,7 @@ const Draw=(()=>{
     return '<div class="routes"><svg class="diagram" viewBox="0 0 '+width+' '+height+'" style="max-width:'+width+'px;min-width:'+size+'px">'+tiles+arrows+'</svg></div>';
   }
   function relations(){
+    pathControls();
     const panel=$('#relations');
     panel.hidden=!S.relation;
     if(!S.relation){panel.innerHTML='';return}
@@ -1315,19 +1459,30 @@ const Draw=(()=>{
       (conjugating?'<p class="conjugation-note">'+conjugationNote(pair[1][0])+'</p>'+(S.hideAnswer?'':conjugationRule()):'')+'</div>';
   }
   function showRelations(){
+    S.side=-1;S.graph.pan=0;
     render();
     $('#relations').scrollIntoView({block:'nearest'});
+  }
+  function startPlayback(){
+    const pan=S.graph.pan;
+    S.pattern=false;home();S.step=0;
+    if(isConjugation()){
+      S.graph.pan=pan;
+      if(S.view==='only'&&!selectedPaths()[0].every(S.H.has))S.view='ambient';
+    }else{
+      S.view='ambient';S.cosets=false;
+    }
   }
   function play(which){
     const pair=selectedPaths();
     const moves=which===2?[...pair[0],'home',...pair[1]]:pair[which];
-    S.pattern=false;home();S.view='ambient';S.cosets=false;S.step=0;
+    startPlayback();
     if(S.saved&&which===0)S.saved=pair[1];
     render();apply(moves);
   }
   const actions={
     reading,display,sets,add:custom,close:()=>modal.close(),
-    restore:()=>select(S.n),
+    restore:()=>isConjugation()?chooseSet(defaults[S.n]):select(S.n),
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
       stop();S.moves.pop();S.current=product(S.moves);S.last=S.moves.at(-1);
@@ -1343,12 +1498,12 @@ const Draw=(()=>{
       if(S.relation&&!S.saved)return actions.closeRelations();
       S.saved=null;S.relation=S.n===1?8:1;S.index=0;S.step=0;showRelations();
     },
-    closeRelations(){S.relation=null;S.saved=null;render()},
+    closeRelations(){S.relation=null;S.saved=null;fit();render()},
     both:()=>play(2),
     next(){
       if(busy)return;
       const [a,b]=selectedPaths(),steps=[...a,'home',...b];
-      if(!S.step||S.step>=steps.length){S.pattern=false;home();S.step=0;S.view='ambient';S.cosets=false;render()}
+      if(!S.step||S.step>=steps.length){startPlayback();render()}
       apply([steps[S.step++]]);
     },
     curtains(){
@@ -1377,13 +1532,15 @@ const Draw=(()=>{
         }).join('</p><p>')+'</p><p>The identity component consists of products of the selected generators and their inverses. The index counts all components, including those beyond the visible window.</p>');
     },
     help(){
-      open('Using the frieze explorer','<p>Choose a group across the top. Click a switchboard key, a dashed line, a green center or the horizontal axis to apply a motion. The green and gold outline marks the tracked motif. Gold marks the current vertex.</p>'+
+      open('Using the frieze explorer','<p>Choose a group across the top. Click a switchboard key, a dashed line, a green center or the horizontal axis to apply a motion. The green and gold outline marks the tracked motif. Gold marks the current vertex outside Conjugation.</p>'+
         '<p>Drag either diagram horizontally. Use − and + to zoom, and the home icon to recenter. Reset clears the path.</p>'+
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
+        '<p>In Fri₁, replace h or v with r. Use Rearrange to put the crossing edges along the sides of the box. Uncheck it to return to the original layout.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
         '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
         '<p>Use Numbers beside the motifs to toggle numbering. Relations always uses numbered book motifs. Follow the blue column against the fixed grid. For a mirror or center between columns, follow both neighbors.</p>'+
         '<p>In Conjugation, follow the three arrows clockwise from the top left, then compare with the direct purple arrow. Hide the answer to predict its label.</p>'+
+        '<p>The graph shows the four paths while the frieze moves. Gold marks the start and purple marks the endpoint. Purple dashes follow the direct side of the diagram along generator edges. Follow an arrow backward for an inverse. Select a path above the graph to see it alone.</p>'+
         '<p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
@@ -1408,7 +1565,7 @@ const Draw=(()=>{
       home();S.saved=null;S.relation=null;render();
       return apply(+d.pair?[second,first]:[first,second]);
     }
-    if(d.reading){opts.rtl=d.reading==='rtl';modal.close();return render()}
+    if(d.reading){opts.rtl=d.reading==='rtl';S.step=0;modal.close();return render()}
     if(d.motif){opts.motif=d.motif;return render()}
     if(d.group)return select(+d.group);
     if(d.gen||d.remove){
@@ -1439,8 +1596,13 @@ const Draw=(()=>{
       S.relation=d.category==='conjugation'?'conjugation':S.n===1?8:1;
       S.step=0;return showRelations();
     }
+    if(d.side!==undefined){
+      S.side=+d.side===S.side?-1:+d.side;
+      pathControls();scenes();
+      return $('#paths [data-side="'+d.side+'"]').focus({preventScroll:true});
+    }
     if(d.pick){
-      S[d.pick]=decode(d.value);S.step=0;relations();return scenes();
+      S[d.pick]=decode(d.value);S.step=0;S.side=-1;S.graph.pan=0;status();relations();return scenes();
     }
     if(d.rel){S.relation=+d.rel;S.step=0;return relations()}
     if(d.play!==undefined)return play(+d.play);
@@ -1461,7 +1623,8 @@ const Draw=(()=>{
       render();
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}
-    if(el.id==='hide-answer'){S.hideAnswer=el.checked;relations()}
+    if(el.id==='hide-answer'){S.hideAnswer=el.checked;S.side=-1;status();relations();scenes()}
+    if(el.id==='rearrange'){S.rearrange=el.checked;fit();scenes()}
     if(el.id==='cosets'){
       S.cosets=el.checked;
       if(S.cosets){S.pattern=false;S.view='highlight'}
@@ -1489,7 +1652,7 @@ const Draw=(()=>{
       if(!drag||!e.buttons)return;
       if(!moved&&Math.abs(e.clientX-drag.x)<5)return;
       moved=true;el.setPointerCapture(e.pointerId);
-      const {P,dx}=Draw.layout(S);
+      const {P,dx}=Draw.layout(S,el.clientWidth);
       if(which==='graph'&&!P.d)return;
       const spacing=which==='strip'?138*S.strip.zoom:dx;
       S[which].pan=drag.pan+(drag.x-e.clientX)/spacing;scenes();

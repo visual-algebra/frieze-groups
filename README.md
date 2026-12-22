@@ -14,6 +14,8 @@ Open [index.html](index.html) in a browser, or share [Frieze Groups.html](dist/F
 
 ## Different generators, same group
 
+In Fri₁, replace v with r to draw ⟨t, h, r⟩. Check **Rearrange** to straighten the crossing edges, then uncheck it to compare the two layouts. Try the same with ⟨t, v, r⟩. Changing the layout preserves the current element, the word and every edge. The standard ⟨t, h, v⟩ box already has straight sides, so this checkbox stays hidden.
+
 In Fri₃, open **Generating sets** and choose **Two reflections**. The ladder becomes an infinite line. The colors alternate between h₀ and h₁, the reflections across ℓ₀ and ℓ₁. Click the two products below the graph. Reading left to right, h₀h₁ = t and h₁h₀ = t⁻¹. The vertex labels give the motions, and the words beneath them show how to get there using reflections. Choose **Translation and reflection** to return to the ladder.
 
 In Fri₇, try **Steps of 2 and 3**. The arcs on opposite sides of the line represent t² and t³. Can you get from 1 to t using only these generators and their inverses?
@@ -23,6 +25,8 @@ In Fri₇, try **Steps of 2 and 3**. The arcs on opposite sides of the line repr
 Open **Relations** in Fri₁. Under **Basic relations**, try hᵢt = hᵢ₊₁ and change i. The numbers travel with the motifs while the grid stays fixed. Read the diagram, play either path or step through both. To build a custom diagram, perform a word, press **Compare paths**, then perform another word.
 
 Under **Conjugation**, choose h₀ and conjugate by t. Follow the blue pair from ℓ₋₂ to ℓ₀ and back. In left-to-right order, th₀t⁻¹ = h₋₂. One translation spans two grid intervals, so the pair on ℓ₋₂ carries column number −1. Try h₁ instead. Which even and odd axes can you reach? Use **Hide answer** to predict the index before revealing it.
+
+The Cayley graph holds all four sides of the diagram in view while the frieze animates. Gold marks the start and purple marks the endpoint. The dashed purple path expresses the direct side using the selected generators. In the standard box, h₋₂ can be reached by h followed by two backwards t steps. The last step overlaps the three-move route. Choose a side above the graph to isolate it, or use **All paths** to compare them. If a move lies outside the generated subgroup, its path is unavailable.
 
 ## Conventions
 

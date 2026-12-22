@@ -82,8 +82,12 @@
         <div class="flex"><h3>Generators</h3><div class="flex" id="choices"></div>
         <button data-action="add" class="add">＋ Add generator</button>
         <button data-action="restore" title="Restore default generators" aria-label="Restore default generators"><span data-icon="reset"></span></button></div>
-        <button data-action="sets" class="set-picker" aria-haspopup="dialog">Generating sets<span data-icon="chevron"></span></button>
+        <div class="flex">
+          <label id="arrange" hidden title="Put the two involutions on the sides of each box"><input type="checkbox" id="rearrange">Rearrange</label>
+          <button data-action="sets" class="set-picker" aria-haspopup="dialog">Generating sets<span data-icon="chevron"></span></button>
+        </div>
       </div>
+      <div id="paths" hidden></div>
       <div id="canvas" class="scene"></div>
       <div id="products" hidden></div>
       <div id="summary"></div>

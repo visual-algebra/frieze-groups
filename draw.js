@@ -97,7 +97,9 @@ const Draw=(()=>{
     if(number!==null){
       const str=num(number),size=Math.min(15,(moon?24:34)/str.length);
       const offset=moon?8:0;
-      digit='<text class="motif-number" x="'+(x+offset*sx(a)*scale)+'" y="'+(y-sy(a)*23*scale)+'" font-size="'+size*scale+'" text-anchor="middle" dominant-baseline="central" fill="#241906" stroke="'+(shape==='diamond'?'none':'#fff3d1')+'" stroke-width="2.1" paint-order="stroke">'+str+'</text>';
+      const outline=shape==='F'||shape==='foot'?' stroke="#fff3d1" stroke-width="2.1" paint-order="stroke"':'';
+      const width=moon&&str.length>1?' textLength="'+12*scale+'" lengthAdjust="spacingAndGlyphs"':'';
+      digit='<text class="motif-number" x="'+(x+offset*sx(a)*scale)+'" y="'+(y-sy(a)*23*scale)+'" font-size="'+size*scale+'" text-anchor="middle" dominant-baseline="central" fill="#241906"'+outline+width+'>'+str+'</text>';
     }
     return '<g transform="translate('+x+' '+y+') scale('+sx(a)*scale+' '+sy(a)*scale+')">'+border+
       '<path d="'+paths[shape]+'" fill="'+fill+'" stroke="#643910" stroke-linejoin="round" stroke-width="1.15"/>'+dot+'</g>'+digit;
@@ -213,11 +215,39 @@ const Draw=(()=>{
     return (rtl?items.reverse():items).join('')||'1';
   }
   const palette=['#9ae0cf','#fbbacc','#bad2ff','#ffda88','#ddc2fc','#bddf83','#a6e5ff','#ffc494'];
-  function layout(S){
+  // h and v already run along the sides of a box. When r replaces one
+  // of them, swap the two corners opposite the unchanged side.
+  function crossedBox(H){
+    if(H.type!==1||H.gens.length!==3||!H.gens.some(a=>!a.f))return null;
+    const turn=H.gens.find(a=>a.f===3);
+    if(!turn)return null;
+    if(H.gens.some(a=>eq(a,Frieze.v)))return {turn,swap:'bottom'};
+    if(H.gens.some(a=>eq(a,E(turn.n,1))))return {turn,swap:'back'};
+    return null;
+  }
+  function layout(S,w){
     const P=S.view==='only'?S.H:S.A;
     const line=(P===S.H||S.H.indexIn(P)===1)?S.line:null;
-    const dx=(line?114:P.X&&P.V?136:120)*S.graph.zoom;
-    return {P,line,dx,coordinate:line?line.coordinate:a=>P.coords(a).k};
+    const box=P.X&&P.V,arrange=S.rearrange&&crossedBox(S.H);
+    // A shifted h_i or r_i moves both reversing rows by the same amount.
+    const offset=arrange?(arrange.turn.n-P.X.n)/P.step:0;
+    function coords(a){
+      const {k,i,j}=P.coords(a);
+      if(!arrange)return {k,i,j};
+      return {k:k+i*offset,i:arrange.swap==='back'?i^j:i,j:arrange.swap==='bottom'?j^i:j};
+    }
+    const at=(k,i,j)=>P.at(k-i*offset,i,j);
+    const coordinate=line?line.coordinate:a=>coords(a).k;
+    let spacing=line?114:box?136:120,center=S.graph.pan;
+    if(S.trace&&w){
+      const xs=[0];
+      for(const {points,available} of S.trace)if(available)for(const a of points)xs.push(coordinate(a));
+      const min=Math.min(...xs),max=Math.max(...xs);
+      center+=(min+max)/2;
+      const span=max-min+(box?.4:0);
+      if(span)spacing=Math.min(spacing,Math.max(52,(w-105)/span));
+    }
+    return {P,line,dx:spacing*S.graph.zoom,coordinate,coords,at,center};
   }
   function alternatingWord(S,index){
     if(!index)return '1';
@@ -228,25 +258,45 @@ const Draw=(()=>{
     const even=pairs>2?'('+a+b+')<sup>'+pairs+'</sup>':(a+b).repeat(pairs);
     return even+(length%2?a:'');
   }
+  function tracePaths(S){
+    const nodes=new Set(),edges=new Map(),start=S.trace[S.side]?.from||one;
+    const end=S.trace[S.side]?.to||S.trace[3].to;
+    for(const [side,{points,available}] of S.trace.entries()){
+      if((S.side!==-1&&side!==S.side)||(side===3&&S.hideAnswer))continue;
+      if(!available)continue;
+      points.forEach((a,i)=>{
+        nodes.add(key(a));
+        if(!i)return;
+        const b=points[i-1],id=key(b)+'/'+key(a),reverse=key(a)+'/'+key(b);
+        const edge=edges.get(id)||{};
+        if(side===3)edge.direct=true;
+        else edge.composite=true;
+        edges.set(id,edge);edges.set(reverse,edge);
+      });
+    }
+    return {nodes,edges,start,end};
+  }
   function graph(S,w,h,anim){
-    const {A,H,opts:o}=S,{P,line:chain,dx}=layout(S);
+    const {A,H,opts:o}=S,{P,line:chain,dx,coords,at,center}=layout(S,w);
+    const trace=S.trace?tracePaths(S):null;
+    if(trace)anim=null;
     const box=P.X&&P.V, zoom=S.graph.zoom;
-    const depth=box?Math.min(dx*.38,h*.21):0;
+    const depth=box?Math.min(Math.max(dx*.38,Math.min(32,dx/2)),h*.21):0;
     const dy=Math.min(h-68-depth,124*zoom),top=(h-(P.X||P.V?dy:0)+depth)/2;
     const position=a=>{
-      if(chain)return {x:w/2+(chain.coordinate(a)-S.graph.pan)*dx,y:h/2-6};
-      const {k,i,j}=P.coords(a);
-      return {x:w/2+(k-S.graph.pan)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
+      if(chain)return {x:w/2+(chain.coordinate(a)-center)*dx,y:h/2-6};
+      const {k,i,j}=coords(a);
+      return {x:w/2+(k-center)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
     };
     const half=w/2/dx+1,vertices=[];
-    for(let k=P.d?Math.ceil(S.graph.pan-half):0;k<=(P.d?S.graph.pan+half:0);k++){
+    for(let k=P.d?Math.ceil(center-half):0;k<=(P.d?center+half:0);k++){
       if(chain)vertices.push(chain.at(k));
-      else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(P.at(k,i,j));
+      else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(at(k,i,j));
     }
     let bands='',nodes='',hint='';
-    // The v and r rows are behind the 1 and h rows. Paint each entire
-    // plane in depth order so a crossing always hides the farther edge.
-    const layers=['','',''];
+    // Paint each plane in depth order, even after a row swap. The lit
+    // paths get their own layers above the faded background.
+    const layers=['','',''],lit=['','',''];
     const selected=S.view==='highlight'&&!S.cosets;
     const cosets=new Map([[key(one),0]]);
     if(S.cosets&&H.indexIn(A)<=palette.length){
@@ -262,7 +312,7 @@ const Draw=(()=>{
     };
     const trail=new Set();
     let prev=one;
-    for(const move of S.moves){
+    for(const move of trace?[]:S.moves){
       const next=mul(prev,move);
       trail.add(key(prev)+'/'+key(next));trail.add(key(next)+'/'+key(prev));prev=next;
     }
@@ -285,10 +335,11 @@ const Draw=(()=>{
         if(eq(inv(b),b)&&(tx<0||!tx&&ty<0))continue;
         if(!tx&&!ty)continue;
         const directed=!eq(b,inv(b));
-        const seen=trail.has(key(a)+'/'+key(c));
+        const id=key(a)+'/'+key(c),edge=trace?.edges.get(id);
+        const seen=trail.has(id);
         const live=currentMove&&(eq(a,S.current)&&eq(b,currentMove)||eq(c,S.current)&&eq(inv(b),currentMove));
         if(index>=H.gens.length&&!live)continue;
-        const color=generatorColor(S,b), sw=live?5:seen?3.8:chain?3.3:2.55;
+        const color=generatorColor(S,b), sw=live?5:edge?.composite?4.5:edge||seen?3.8:chain?3.3:2.55;
         // Long jumps have their own arched track above/below the row.
         const long=Math.abs(tx)>dx*1.52;
         const arc=long&&!P.X&&!P.V&&H.gens.length===2;
@@ -296,7 +347,7 @@ const Draw=(()=>{
         const mx=(x+end.x)/2,my=(y+end.y+bend)/2;
         const d='M'+x+' '+y+'Q'+mx+' '+(my+bend/2)+' '+end.x+' '+end.y;
         const line=(stroke,width)=>'<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"/>';
-        if(S.cosets||selected&&member)bands+=line(tint,14);
+        if(!trace&&(S.cosets||selected&&member))bands+=line(tint,14);
         const angle=Math.atan2(ty,tx)*180/Math.PI;
         // Offset opposing glides so the arrowheads don't collide at a crossing.
         const shift=ty&&directed&&!long?(Math.abs(tx)>dx?.21:.16):0;
@@ -304,30 +355,44 @@ const Draw=(()=>{
         let body=line('white',sw+3.5)+line(color,sw)+arrow;
         if(chain||long||moves.filter(m=>family(m)===family(b)).length>1)
           body+='<foreignObject x="'+(mx-25)+'" y="'+(my+(arc?(bend<0?-25:3):bend<0?3:-25))+'" width="50" height="22"><div class="edge-name" style="color:'+color+'">'+math(generatorName(S,b))+'</div></foreignObject>';
-        const layer=box?2-P.coords(a).j-P.coords(c).j:1;
-        if(live){
+        const layer=box?2-coords(a).j-coords(c).j:1;
+        if(edge){
+          // Keep the generator colors and arrowheads. The fourth side
+          // runs beside them, even on edges shared by the two routes.
+          if(edge.direct){
+            const side=ty?Math.sign(ty):Math.sign(tx)*(arc?-Math.sign(bend):!chain&&y<h/2?-1:1);
+            const offset=side*8/Math.hypot(tx,ty),ox=-ty*offset,oy=tx*offset;
+            body+='<path class="direct-path" transform="translate('+ox+' '+oy+')" d="'+d+'" fill="none" stroke="#8b34c6" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="5 6"/>';
+          }
+          lit[layer]+='<g class="path-edge" data-edge="'+id+'">'+body+'</g>';
+        }else if(live){
           layers[layer]+=line('#ffd35c',10)+body;
           const p=eq(a,S.current)?anim.q:1-anim.q;
           hint='<circle cx="'+(x+p*tx)+'" cy="'+(y+p*ty+2*p*(1-p)*bend)+'" r="7" fill="#ffce27" stroke="#76550a" stroke-width="1.5"/>';
         }
-        else layers[layer]+='<g opacity="'+opacity+'">'+body+'</g>';
+        else layers[layer]+='<g opacity="'+(trace?.2:opacity)+'">'+body+'</g>';
       }
       if(!visible.has(key(a)))continue;
-      const active=eq(S.current,a),saved=S.saved&&eq(Frieze.product(S.saved),a);
+      const onPath=trace?.nodes.has(key(a)),masked=trace&&S.hideAnswer&&eq(a,S.trace[3].to);
+      const active=trace?onPath&&eq(a,trace.start):eq(S.current,a),saved=S.saved&&eq(Frieze.product(S.saved),a);
+      const goal=onPath&&eq(a,trace.end);
       const reduced=chain?alternatingWord(S,chain.coordinate(a)):'';
       const geometric=chain?generatorName(S,a):label(a);
-      const title=chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
-      const scale=Math.min(1,zoom*1.2),radius=(box?20:21)*scale;
+      const title=masked?'?':chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
+      const scale=Math.min(1,zoom*1.2,box?depth/32:dx/62),radius=(box?20:21)*scale;
       const wide=title.replace(/<[^>]+>/g,'').length;
       const size=Math.max(10,Math.min(20,58/wide))*scale;
-      const circle='<circle class="hit" r="'+radius+'" fill="'+(active?'#fff4bd':tint)+'" stroke="'+(active?'#e9ac00':saved?'#08695f':eq(a,one)?'#226a60':'#8398a5')+'" stroke-width="'+(active||saved?3:1.3)+'"/>';
+      const fill=active?'#fff4bd':goal?'#f3e9ff':onPath?'white':tint;
+      const border=active?'#e9ac00':goal?'#8b34c6':saved?'#08695f':onPath?'#405d6f':eq(a,one)?'#226a60':'#8398a5';
+      const circle='<circle class="hit" r="'+radius+'" fill="'+fill+'" stroke="'+border+'" stroke-width="'+(active||saved||goal?3:onPath?2:1.3)+'"/>';
       const badge=saved||active&&S.saved?'<text x="17" y="-16" font-size="13" fill="#08695f">'+(saved&&active?'A=B':saved?'A':'B')+'</text>':'';
-      const secondLabel=chain&&Math.abs(chain.coordinate(a))>=2?
+      const secondLabel=chain&&!masked&&Math.abs(chain.coordinate(a))>=2?
         '<foreignObject x="'+(-dx/2)+'" y="27" width="'+dx+'" height="32" pointer-events="none"><div class="node-label reduced" style="font-size:'+Math.min(18,dx/6)+'px">'+math(o.words?geometric:reduced)+'</div></foreignObject>':'';
       const content=circle+'<foreignObject x="-40" y="-17" width="80" height="34" pointer-events="none"><div class="node-label" style="font-size:'+size+'px">'+math(title)+'</div></foreignObject>'+badge+secondLabel;
-      nodes+='<g transform="translate('+x+' '+y+')" opacity="'+(active?1:opacity)+'">'+button(a,describe(a),content,'node')+'</g>';
+      const intensity=trace?(onPath?1:.28):active?1:opacity;
+      nodes+='<g transform="translate('+x+' '+y+')" opacity="'+intensity+'">'+button(a,masked?'Hidden result':describe(a),content,'node')+'</g>';
     }
-    return svg(w,h,bands+layers.join('')+nodes+hint);
+    return svg(w,h,bands+layers.join('')+lit.join('')+nodes+hint);
   }
-  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,generatorName,generatorColor,generatorInk};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,crossedBox,generatorName,generatorColor,generatorInk};
 })();

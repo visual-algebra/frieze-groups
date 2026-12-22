@@ -32,14 +32,16 @@
     S.strip.pan=0;
     const {targets,by}=Frieze.conjugationChoices(groups[n]);
     Object.assign(S,{n,A:groups[n],H:subgroup(gens),choices:[...choices[n]],view:'ambient',
-      target:targets[0],by:by[0],hideAnswer:false,
+      target:targets[0],by:by[0],hideAnswer:false,rearrange:false,side:-1,
       pattern:false,cosets:false,saved:null,relation:null,index:0,step:0});
     S.line=Frieze.alternatingLine(S.H);
     for(const a of gens)if(!S.choices.some(b=>eq(a,b)))S.choices.push(a);
     render();
   }
   function changeGens(gens){
-    S.pattern=false;home();S.saved=null;S.relation=null;S.H=subgroup(gens);
+    S.pattern=false;home();S.saved=null;
+    if(!isConjugation())S.relation=null;
+    S.rearrange=false;S.side=-1;S.step=0;S.H=subgroup(gens);
     S.line=Frieze.alternatingLine(S.H);
     if(S.H.indexIn(S.A)===1)S.cosets=false;
     render();
@@ -48,12 +50,13 @@
     const {P,dx,coordinate}=Draw.layout(S), a=S.current;
     if(!P.has(a))return;
     const k=coordinate(a),bounds=$('#canvas').clientWidth/(2*dx)-.65;
-    if(Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
+    if(!isConjugation()&&Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
     const focus=a.n+Frieze.sx(a)*(S.pattern?(S.H.X?.n||0)/2:0);
     if(Math.abs(focus-S.strip.pan)>$('#strip').clientWidth/(276*S.strip.zoom)-.45)S.strip.pan=focus;
   }
-  function scenes(anim=frame){
+  function scenes(anim=frame,playing=false){
     for(const [id,draw] of [['strip',strip],['canvas',graph]]){
+      if(playing&&id==='canvas'&&S.trace)continue;
       const el=$('#'+id+' .drawing');
       const model=id==='strip'&&S.relation&&!S.pattern?{...S,highlight:highlightColumn(selectedPaths())}:S;
       if(el.clientWidth&&el.clientHeight)el.innerHTML=draw(model,el.clientWidth,el.clientHeight,anim);
@@ -85,6 +88,8 @@
     $$('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===S.view));
     $('#cosets').checked=S.cosets;
     $('#cosets').disabled=S.H.indexIn(S.A)===1;
+    $('#arrange').hidden=!Draw.crossedBox(S.H);
+    $('#rearrange').checked=S.rearrange;
     $('[data-action="relations"]').setAttribute('aria-pressed',!!S.relation);
   }
   function pairPresentation(){
@@ -105,7 +110,8 @@
     const {A,H}=S,index=H.indexIn(A);
     const generators=math('⟨'+(H.gens.map(genInk).join(', ')||'1')+'⟩');
     const facts=opts.reveal?'<div class="facts flex">'+
-      (H.type?math(fri(H.type)+' ≅ '+abstract(H)):'Order '+H.size+' '+math(abstract(H)))+
+      (H.type?math(fri(H.type)+' ≅ '+abstract(H))+'<span>IUC: <i class="iuc">'+iuc[H.type]+'</i></span>':
+        'Order '+H.size+' '+math(abstract(H)))+
       '<span>Index <b>'+(index===Infinity?'∞':index)+'</b></span>'+
       (H.d?'<span>Period '+math(ink(E(H.d)))+'</span>':'')+'</div>':action('reveal','Reveal type');
     $('#summary').innerHTML='<div class="row"><div class="flex result"><h3>Generated subgroup</h3>'+generators+facts+'</div>'+
@@ -114,8 +120,11 @@
       (S.cosets?'<p><span class="dot"></span>Identity component &nbsp; <span class="dot other"></span>'+(index===2?'Other coset':index>8?'Colors repeat outside the identity component':'Other components use additional colors')+'</p>':'');
   }
   function status(){
-    $('#state').innerHTML='Current '+math(S.line?indexed(S.current):label(S.current));
-    const formula=arr=>format(arr)+(arr.length>1?math(' = '+label(product(arr))):'');
+    const masked=isConjugation()&&S.hideAnswer&&eq(S.current,selectedPaths()[1][0]);
+    const current=masked?resultLabel(S.current):S.line?indexed(S.current):label(S.current);
+    $('#state').innerHTML='Current '+math(current);
+    const formula=arr=>masked&&arr.length===1?math(current):
+      format(arr)+(arr.length>1?math(' = '+(masked?current:label(product(arr)))):'');
     $('#calculation').innerHTML=S.saved?'<div>A &nbsp;'+formula(S.saved)+'</div><div>B &nbsp;'+formula(S.moves)+'</div><strong>'+
       (eq(product(S.saved),S.current)?'Same endpoint':'Different endpoints')+'</strong>':
       '<span class="caption">Word</span> '+formula(S.moves);
@@ -124,7 +133,7 @@
     $('[data-action="replay"]').disabled=!S.moves.length;
     $('[data-action="compare"]').innerHTML=icon('compare',17)+(S.saved?'End comparison':'Compare paths');
     $$('#board button').forEach(el=>el.setAttribute('aria-current',el.dataset.move===key(S.current)));
-    $('#live').textContent=describe(S.current);
+    $('#live').textContent=masked?'Hidden result':describe(S.current);
   }
   function render(){nav();status();summary();relations();scenes()}
   function apply(moves){
@@ -136,7 +145,7 @@
     busy=true;
     const move=queue.shift(),token=version;
     if(move==='home'){
-      S.current=one;S.moves=[];S.last=null;S.graph.pan=S.strip.pan=0;status();scenes();run();return;
+      S.current=one;S.moves=[];S.last=null;S.strip.pan=0;if(!S.trace)S.graph.pan=0;status();scenes(null,true);run();return;
     }
     const start=performance.now(),duration=reduced.matches?0:queue.length>8?130:Math.min(1050,530+Math.abs(move.n)*74);
     function tick(now){
@@ -144,10 +153,10 @@
       const u=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
       if(u<1){
         frame={move,q:(1-Math.cos(Math.PI*u))/2};
-        scenes();requestAnimationFrame(tick);return;
+        scenes(frame,true);requestAnimationFrame(tick);return;
       }
       frame=null;S.current=mul(S.current,move);S.moves.push(move);S.last=move;
-      fit();status();if(S.saved)relations();scenes();run();
+      fit();status();if(S.saved)relations();scenes(null,true);run();
     }
     tick(start);
   }
@@ -258,7 +267,9 @@
     return options[S.n];
   }
   function chooseSet(gens){
+    const keep=isConjugation()?{target:S.target,by:S.by,relation:S.relation,hideAnswer:S.hideAnswer}:null;
     select(S.n,gens);
+    if(keep)Object.assign(S,keep);
     if(S.H.indexIn(S.A)!==1){
       S.view=S.line?'only':'highlight';
       S.cosets=eq(gens[0],g);
@@ -323,6 +334,37 @@
     if(!S.hideAnswer)return indexed(result);
     if(result.f&1)return letters(Frieze.family(result),'?');
     return '?';
+  }
+  // Keep the whole square in view while the frieze runs. The path
+  // selectors follow the arrows in time order under either convention.
+  function pathControls(){
+    const row=$('#paths');
+    row.hidden=!isConjugation();
+    if(row.hidden){S.trace=null;row.innerHTML='';return}
+    S.trace=Frieze.conjugationPaths(selectedPaths(),S.H);
+    for(const p of S.trace)p.available=!!p.steps&&(S.view!=='only'||S.H.has(p.from));
+    const visible=S.trace.slice(0,S.hideAnswer?3:4);
+    if(!visible[S.side]?.available)S.side=-1;
+    const buttons=visible.map((p,i)=>{
+      const direct=i===3,caption=math(indexed(p.move));
+      const lead=direct?'<span class="caption">or</span>':i?'<span aria-hidden="true">→</span>':'';
+      return lead+'<button data-side="'+i+'" '+pressed(S.side===i)+(p.available?'':' disabled')+
+        ' style="--c:'+(direct?'#8b34c6':col(p.move))+'" title="Highlight path '+(i+1)+'">'+
+        (direct?'<span class="direct-key"></span>':'')+caption+'</button>';
+    }).join('');
+    const chosen=visible[S.side]||visible[3];
+    let note='';
+    if(S.side===-1&&visible.some(p=>!p.available)){
+      note=visible.some(p=>!S.H.has(p.move))?'Some moves are outside the generated subgroup.':
+        'Some paths are too long to show.';
+    }else if(chosen?.steps?.length>20){
+      note=chosen.steps.length+' generator steps';
+    }else if(chosen?.steps?.length>1){
+      note=math(indexed(chosen.move)+' = ')+word(chosen.steps,opts.rtl,genInk);
+    }
+    row.innerHTML='<div class="flex path-picker" role="group" aria-label="Highlight a path through the Cayley graph">'+
+      '<button data-side="-1" '+pressed(S.side===-1)+'>All paths</button>'+buttons+'</div>'+
+      (note?'<div class="path-key">'+note+'</div>':'');
   }
   // Use a common, fixed grid for every picture. The labels travel with
   // their original motifs, so the two routes can be read without playback.
@@ -414,6 +456,7 @@
     return '<div class="routes"><svg class="diagram" viewBox="0 0 '+width+' '+height+'" style="max-width:'+width+'px;min-width:'+size+'px">'+tiles+arrows+'</svg></div>';
   }
   function relations(){
+    pathControls();
     const panel=$('#relations');
     panel.hidden=!S.relation;
     if(!S.relation){panel.innerHTML='';return}
@@ -435,19 +478,30 @@
       (conjugating?'<p class="conjugation-note">'+conjugationNote(pair[1][0])+'</p>'+(S.hideAnswer?'':conjugationRule()):'')+'</div>';
   }
   function showRelations(){
+    S.side=-1;S.graph.pan=0;
     render();
     $('#relations').scrollIntoView({block:'nearest'});
+  }
+  function startPlayback(){
+    const pan=S.graph.pan;
+    S.pattern=false;home();S.step=0;
+    if(isConjugation()){
+      S.graph.pan=pan;
+      if(S.view==='only'&&!selectedPaths()[0].every(S.H.has))S.view='ambient';
+    }else{
+      S.view='ambient';S.cosets=false;
+    }
   }
   function play(which){
     const pair=selectedPaths();
     const moves=which===2?[...pair[0],'home',...pair[1]]:pair[which];
-    S.pattern=false;home();S.view='ambient';S.cosets=false;S.step=0;
+    startPlayback();
     if(S.saved&&which===0)S.saved=pair[1];
     render();apply(moves);
   }
   const actions={
     reading,display,sets,add:custom,close:()=>modal.close(),
-    restore:()=>select(S.n),
+    restore:()=>isConjugation()?chooseSet(defaults[S.n]):select(S.n),
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
       stop();S.moves.pop();S.current=product(S.moves);S.last=S.moves.at(-1);
@@ -463,12 +517,12 @@
       if(S.relation&&!S.saved)return actions.closeRelations();
       S.saved=null;S.relation=S.n===1?8:1;S.index=0;S.step=0;showRelations();
     },
-    closeRelations(){S.relation=null;S.saved=null;render()},
+    closeRelations(){S.relation=null;S.saved=null;fit();render()},
     both:()=>play(2),
     next(){
       if(busy)return;
       const [a,b]=selectedPaths(),steps=[...a,'home',...b];
-      if(!S.step||S.step>=steps.length){S.pattern=false;home();S.step=0;S.view='ambient';S.cosets=false;render()}
+      if(!S.step||S.step>=steps.length){startPlayback();render()}
       apply([steps[S.step++]]);
     },
     curtains(){
@@ -497,13 +551,15 @@
         }).join('</p><p>')+'</p><p>The identity component consists of products of the selected generators and their inverses. The index counts all components, including those beyond the visible window.</p>');
     },
     help(){
-      open('Using the frieze explorer','<p>Choose a group across the top. Click a switchboard key, a dashed line, a green center or the horizontal axis to apply a motion. The green and gold outline marks the tracked motif. Gold marks the current vertex.</p>'+
+      open('Using the frieze explorer','<p>Choose a group across the top. Click a switchboard key, a dashed line, a green center or the horizontal axis to apply a motion. The green and gold outline marks the tracked motif. Gold marks the current vertex outside Conjugation.</p>'+
         '<p>Drag either diagram horizontally. Use − and + to zoom, and the home icon to recenter. Reset clears the path.</p>'+
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
+        '<p>In Fri₁, replace h or v with r. Use Rearrange to put the crossing edges along the sides of the box. Uncheck it to return to the original layout.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
         '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
         '<p>Use Numbers beside the motifs to toggle numbering. Relations always uses numbered book motifs. Follow the blue column against the fixed grid. For a mirror or center between columns, follow both neighbors.</p>'+
         '<p>In Conjugation, follow the three arrows clockwise from the top left, then compare with the direct purple arrow. Hide the answer to predict its label.</p>'+
+        '<p>The graph shows the four paths while the frieze moves. Gold marks the start and purple marks the endpoint. Purple dashes follow the direct side of the diagram along generator edges. Follow an arrow backward for an inverse. Select a path above the graph to see it alone.</p>'+
         '<p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
@@ -528,7 +584,7 @@
       home();S.saved=null;S.relation=null;render();
       return apply(+d.pair?[second,first]:[first,second]);
     }
-    if(d.reading){opts.rtl=d.reading==='rtl';modal.close();return render()}
+    if(d.reading){opts.rtl=d.reading==='rtl';S.step=0;modal.close();return render()}
     if(d.motif){opts.motif=d.motif;return render()}
     if(d.group)return select(+d.group);
     if(d.gen||d.remove){
@@ -559,8 +615,13 @@
       S.relation=d.category==='conjugation'?'conjugation':S.n===1?8:1;
       S.step=0;return showRelations();
     }
+    if(d.side!==undefined){
+      S.side=+d.side===S.side?-1:+d.side;
+      pathControls();scenes();
+      return $('#paths [data-side="'+d.side+'"]').focus({preventScroll:true});
+    }
     if(d.pick){
-      S[d.pick]=decode(d.value);S.step=0;relations();return scenes();
+      S[d.pick]=decode(d.value);S.step=0;S.side=-1;S.graph.pan=0;status();relations();return scenes();
     }
     if(d.rel){S.relation=+d.rel;S.step=0;return relations()}
     if(d.play!==undefined)return play(+d.play);
@@ -581,7 +642,8 @@
       render();
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}
-    if(el.id==='hide-answer'){S.hideAnswer=el.checked;relations()}
+    if(el.id==='hide-answer'){S.hideAnswer=el.checked;S.side=-1;status();relations();scenes()}
+    if(el.id==='rearrange'){S.rearrange=el.checked;fit();scenes()}
     if(el.id==='cosets'){
       S.cosets=el.checked;
       if(S.cosets){S.pattern=false;S.view='highlight'}
@@ -609,7 +671,7 @@
       if(!drag||!e.buttons)return;
       if(!moved&&Math.abs(e.clientX-drag.x)<5)return;
       moved=true;el.setPointerCapture(e.pointerId);
-      const {P,dx}=Draw.layout(S);
+      const {P,dx}=Draw.layout(S,el.clientWidth);
       if(which==='graph'&&!P.d)return;
       const spacing=which==='strip'?138*S.strip.zoom:dx;
       S[which].pan=drag.pan+(drag.x-e.clientX)/spacing;scenes();

@@ -290,3 +290,21 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
 #products button{gap:6px;padding:7px 12px}
 #canvas:has(+#products:not([hidden])){height:155px}
 #canvas .reduced{font-family:Book,serif}
+#arrange{gap:7px}
+#summary .iuc{font-size:17px;color:var(--ink);margin-left:2px}
+#paths{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;justify-content:center;padding:12px var(--pad) 1px;color:var(--soft)}
+.path-picker{gap:7px}
+.path-picker button{border-color:var(--line);padding:5px 11px;min-height:33px}
+.path-picker .math{font-size:19px;color:color-mix(in srgb,var(--c) 86%,black)}
+.path-picker button[aria-pressed=true]:not([data-side="-1"]){border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,white)}
+.direct-key{width:23px;border-top:3px dashed #8b34c6}
+.path-key{font-size:13px;text-align:center;max-width:100%;overflow:auto}
+.path-key .math{font-size:18px;color:var(--ink)}
+#canvas .path-edge{pointer-events:none}
+@media(max-width:550px){
+  .path-picker{gap:4px;flex-wrap:wrap;justify-content:center}
+  .path-picker button{padding:5px 7px;font-size:12px;gap:4px}
+  .path-picker .math{font-size:17px}
+  .direct-key{width:13px}
+  #paths{padding-top:2px}
+}

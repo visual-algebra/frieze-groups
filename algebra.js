@@ -80,6 +80,20 @@ const Frieze = (() => {
     const moves=rtl?[inv(x),y,x]:[x,y,inv(x)];
     return [moves,[product(moves)]];
   }
+  // Resolve each arrow of the square into edges of the selected Cayley
+  // graph. In particular the conjugate need not itself be a generator.
+  function conjugationPaths([moves,[result]],H){
+    const first=moves[0],second=mul(first,moves[1]);
+    return [...moves,result].map((move,i)=>{
+      const from=[one,first,second,one][i],to=mul(from,move);
+      // Prefer h t^j (or r t^j) for the direct side when shortest paths
+      // tie. This separates it from the initial translation in the square.
+      const gens=i===3?[...H.gens].sort((a,b)=>(b.f&1)-(a.f&1)):H.gens;
+      const steps=path(from,to,gens),points=[from];
+      if(steps)for(const step of steps)points.push(mul(points.at(-1),step));
+      return {from,to,move,steps,points};
+    });
+  }
   function conjugationChoices(A){
     const mirrors=[h,E(1,1),r,E(1,3)].filter(A.has);
     const shifts=(A.has(t)?[t,inv(t),E(2),E(-2),g,inv(g)]:[g,inv(g),E(2),E(-2)]).filter(A.has);
@@ -120,6 +134,6 @@ const Frieze = (() => {
     }
     return null;
   }
-  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path,conjugation,conjugationChoices,alternatingLine};
+  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path,conjugation,conjugationChoices,conjugationPaths,alternatingLine};
 })();
 if(typeof module!=='undefined')module.exports=Frieze;

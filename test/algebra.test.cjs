@@ -113,3 +113,32 @@ test('two involutions give a line with alternating edges, including shifted pair
   assert.equal(alternatingLine(subgroup([h,r])),null);
   assert.equal(alternatingLine(subgroup([h,t])),null);
 });
+
+test('all four sides of a conjugation diagram follow the selected generator edges',()=>{
+  const {conjugation,conjugationChoices,conjugationPaths}=require('../algebra.js');
+  for(const [i,A] of groups.entries()){
+    if(!i)continue;
+    const {targets,by}=conjugationChoices(A);
+    const graphs=[A];
+    if(i===1)graphs.push(subgroup([t,r,h]),subgroup([t,r,v]));
+    if(i===3)graphs.push(subgroup([h,E(1,1)]));
+    if(i===7)graphs.push(subgroup([E(2),E(3)]));
+    for(const H of graphs)for(const rtl of [false,true])for(const x of by)for(const y of targets){
+      const legs=conjugationPaths(conjugation(x,y,rtl),H);
+      assert.equal(legs.length,4);
+      assert(eq(legs[0].from,one)&&eq(legs[3].from,one));
+      assert(eq(legs[0].to,legs[1].from)&&eq(legs[1].to,legs[2].from));
+      assert(eq(legs[2].to,legs[3].to));
+      for(const {steps,points,from,to,move} of legs){
+        assert(steps&&eq(product(steps),move));
+        assert(eq(points[0],from)&&eq(points.at(-1),to));
+        for(const [j,s] of steps.entries()){
+          assert(H.gens.some(a=>eq(a,s)||eq(inv(a),s)));
+          assert(eq(mul(points[j],s),points[j+1]));
+        }
+      }
+    }
+  }
+  assert.deepEqual(conjugationPaths(conjugation(t,h),groups[1])[3].steps,[h,inv(t),inv(t)]);
+  assert.deepEqual(conjugationPaths(conjugation(t,h),subgroup([t,v])).map(p=>!!p.steps),[true,false,true,false]);
+});
