@@ -1,0 +1,29 @@
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+(async()=>{
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+const p=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+p.on('pageerror',e=>console.log(e));p.setDefaultTimeout(3000);
+await p.goto(pathToFileURL('index.html').href);
+await p.evaluate(()=>document.fonts.ready);
+const snap=name=>p.screenshot({path:'/tmp/frieze-'+name+'.png',fullPage:true});
+await snap('main');
+await p.click('[data-action=display]');await p.check('[data-opt=numbers]');await p.click('[data-action=close]');
+await p.click('[data-action=ideas]');await p.click('[data-idea=curtains]');await snap('curtains');
+await p.setViewportSize({width:1012,height:800});
+const panel=await p.locator('.panel').first().boundingBox();
+await p.screenshot({path:'/tmp/frieze-gallery.png',clip:{x:26,y:Math.round(panel.y+40),width:960,height:600}});
+await p.setViewportSize({width:1280,height:800});
+await p.click('[data-action=relations]');await snap('relations');
+await p.click('[data-rel="8"]');await snap('mirror');
+await p.click('[data-action=ideas]');await p.click('[data-idea=apart]');await snap('apart');
+await p.click('[data-view=only]');await snap('only');
+await p.click('[data-group="2"]');await snap('two');await p.click('[data-action=relations]');await snap('square');
+await p.click('[data-group="4"]');await snap('four');
+await p.click('[data-action=display]');await p.uncheck('[data-opt=numbers]');await p.click('[data-action=close]');await snap('moon');
+await p.click('[data-action=display]');await p.selectOption('[data-opt=motif]','foot');await p.click('[data-action=close]');await snap('feet');
+await p.click('[data-group="1"]');
+await p.setViewportSize({width:390,height:844});await snap('mobile');
+}finally{await browser.close()}
+})();
