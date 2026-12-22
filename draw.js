@@ -28,7 +28,19 @@ const Draw=(()=>{
   const label=a=>eq(a,one)?'1':letters(family(a),a.f?a.n||'':a.n===1?'':a.n,!a.f);
   const short=a=>eq(a,Frieze.g)?letters('g'):eq(a,inv(Frieze.g))?letters('g',-1,true):label(a);
   const ink=a=>'<span style="color:color-mix(in srgb,'+col(a)+' 85%,black)">'+short(a)+'</span>';
-  const word=(arr,rtl)=>math((rtl?[...arr].reverse():arr).map(ink).join(' ')||'1');
+  const word=(arr,rtl,paint=ink)=>math((rtl?[...arr].reverse():arr).map(a=>paint(a)).join(' ')||'1');
+  // A distinct second color separates two generators of the same family.
+  function generatorColor(S,a){
+    const pair=S.line;
+    if(pair&&pair.first.f===pair.second.f&&eq(a,pair.second))return '#008574';
+    if(!S.H.X&&S.H.gens.length===2&&S.H.gens.every(b=>b.f===0)&&
+      Math.abs(a.n)===Math.abs(S.H.gens[1].n))return '#008574';
+    return col(a);
+  }
+  function generatorName(S,a){
+    return S.line&&(a.f&1)?letters(family(a),a.n):short(a);
+  }
+  const generatorInk=(S,a)=>'<span style="color:'+generatorColor(S,a)+'">'+generatorName(S,a)+'</span>';
   const fri=n=>'Fri<sub>'+n+'</sub>';
   const abstract=A=>!A.type?A.size===4?letters('V',4):letters('C',A.size):
     (A.type<5?letters('D','∞'):letters('C','∞'))+([1,5].includes(A.type)?' × '+letters('C',2):'');
@@ -90,6 +102,34 @@ const Draw=(()=>{
     return '<g transform="translate('+x+' '+y+') scale('+sx(a)*scale+' '+sy(a)*scale+')">'+border+
       '<path d="'+paths[shape]+'" fill="'+fill+'" stroke="#643910" stroke-linejoin="round" stroke-width="1.15"/>'+dot+'</g>'+digit;
   }
+  // A fixed reference grid is distinct from the moving numbered pieces.
+  // Draw the two parts of each dashed line around the printed numbers.
+  function references(P,frame,px,w,h){
+    const mid=h/2,spacing=px(1)-px(0);
+    const marks=new Map([[0,{n:0,f:P.has(Frieze.h)?1:P.has(Frieze.r)?3:0,color:'#536875'}]]);
+    for(const a of [frame.inner,frame.outer]){
+      if(!a||!(a.f&1))continue;
+      marks.set(a.n,{...a,color:a===frame.outer?'#8b34c6':a.f===1?'#1745cf':'#158044'});
+    }
+    let back='',front='';
+    for(let n=-Math.floor(w/spacing);n<=Math.floor(w/spacing);n++){
+      const x=px(n/2);
+      if(x<12||x>w-12)continue;
+      const mark=marks.get(n);
+      if(!mark){
+        if(P.has(E(n,1)))back+='<path d="M'+x+' 26V'+(h-26)+'" stroke="#aab8c2" stroke-dasharray="2 4"/>';
+        if(P.has(E(n,3)))front+='<circle cx="'+x+'" cy="'+mid+'" r="2.7" fill="#61757e"/>';
+        continue;
+      }
+      const {color,f}=mark;
+      const guide='M'+x+' 23V'+(mid-34)+' M'+x+' '+(mid-13)+'V'+(mid+13)+' M'+x+' '+(mid+34)+'V'+(h-23);
+      const line='<path d="'+guide+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="5 3"/>';
+      const title=f?text(x,13,f===1?'ℓ':'p',n,false,18,color):text(x,13,'0','',false,16,color);
+      const center='<circle cx="'+x+'" cy="'+mid+'" r="'+(f===3?5:3.6)+'" fill="'+color+'" stroke="white" stroke-width="1.3"/>';
+      front+='<g class="reference" data-axis="'+n+'">'+title+line+center+'</g>';
+    }
+    return {back,front};
+  }
   function strip(S,w,h,anim=null,mini=false){
     const {A,H,opts:o}=S, P=S.pattern?H:A;
     const U=mini?34:S.strip.zoom*138, mid=h/2,scale=mini?.36:S.diagram?1.04:Math.min(1.22,U/78,(h-52)/92);
@@ -112,13 +152,17 @@ const Draw=(()=>{
       else transform='translate('+(a.n*U*q)+' '+mid+') scale(1 '+(a.f===2?c:1)+') translate(0 '+(-mid)+')';
       extra=Math.min(36,Math.abs(a.n)+2*Math.abs(center)+2);
     }
-    if(!mini){
+    if(S.reference){
+      const grid=references(P,S.reference,px,w,h);
+      axes=grid.back;
+      points=grid.front;
+    }else if(!mini){
       for(let n=Math.floor((center-range)*2);n<=(center+range)*2;n++){
         const x=px(n/2),a=E(n,1),b=E(n,3);
         if(S.diagram&&(x<12||x>w-12))continue;
         const active=a=>cur&&eq(cur,a)||!cur&&!a.n;
         if(o.axes&&(P.has(a)||o.all)){
-          const color=P.has(a)?active(a)?colors.h:'#405e76':gray;
+          const color=P.has(a)?S.line&&H.gens.some(b=>eq(b,a))?generatorColor(S,a):active(a)?colors.h:'#405e76':gray;
           const axis='<path d="M'+x+' 29V'+(h-29)+'" stroke="'+color+'" stroke-width="'+(active(a)?2:1.15)+'" stroke-dasharray="'+(active(a)?'6 4':'2.5 4')+'"/>'+text(x,16,'ℓ',n,false,17,color)+
             '<path d="M'+x+' 2V'+(h-31)+'" stroke="transparent" stroke-width="25"/>';
           axes+='<g opacity="'+(fade(a)?.4:P.has(a)?1:.4)+'">'+(clickable(a)?button(a,describe(a),axis):axis)+'</g>';
@@ -144,9 +188,11 @@ const Draw=(()=>{
       if(shape==='diamond'&&sx(src)<0)return;
       const on=track&&eq(src,one);
       const visible=!show||S.pattern||H.has(src)||(shape==='diamond'&&H.has(mul(P.X,src)));
-      const fill=o.shade&&sy(src)===-1?'#ffbf80':'#ff8000';
       // Labels belong to the original column. Both rows share its number.
-      const number=!mini&&(o.numbers||S.relation)?src.n-(src.f&1)*(P.X?.n||0):null;
+      const number=!mini&&o.numbers?src.n-(src.f&1)*(P.X?.n||0):null;
+      const blue=S.highlight!==undefined&&Math.abs(number-S.highlight)<=.5;
+      const light=o.shade&&sy(src)===-1;
+      const fill=blue?(light?'#d7e4ff':'#91bcff'):(light?'#ffbf80':'#ff8000');
       const glyph=mark(shape,px(u),mid,a,fill,scale,on,number);
       art+=visible?glyph:'<g opacity=".29">'+glyph+'</g>';
     });
@@ -167,18 +213,35 @@ const Draw=(()=>{
     return (rtl?items.reverse():items).join('')||'1';
   }
   const palette=['#9ae0cf','#fbbacc','#bad2ff','#ffda88','#ddc2fc','#bddf83','#a6e5ff','#ffc494'];
+  function layout(S){
+    const P=S.view==='only'?S.H:S.A;
+    const line=(P===S.H||S.H.indexIn(P)===1)?S.line:null;
+    const dx=(line?114:P.X&&P.V?136:120)*S.graph.zoom;
+    return {P,line,dx,coordinate:line?line.coordinate:a=>P.coords(a).k};
+  }
+  function alternatingWord(S,index){
+    if(!index)return '1';
+    const length=Math.abs(index),pairs=Math.floor(length/2);
+    let {first,second}=S.line;
+    if((index<0)!==(S.opts.rtl&&length%2===0))[first,second]=[second,first];
+    const a=generatorInk(S,first),b=generatorInk(S,second);
+    const even=pairs>2?'('+a+b+')<sup>'+pairs+'</sup>':(a+b).repeat(pairs);
+    return even+(length%2?a:'');
+  }
   function graph(S,w,h,anim){
-    const {A,H,opts:o}=S,P=S.view==='only'?H:A;
-    const box=P.X&&P.V, zoom=S.graph.zoom, dx=(box?136:120)*zoom;
+    const {A,H,opts:o}=S,{P,line:chain,dx}=layout(S);
+    const box=P.X&&P.V, zoom=S.graph.zoom;
     const depth=box?Math.min(dx*.38,h*.21):0;
     const dy=Math.min(h-68-depth,124*zoom),top=(h-(P.X||P.V?dy:0)+depth)/2;
     const position=a=>{
+      if(chain)return {x:w/2+(chain.coordinate(a)-S.graph.pan)*dx,y:h/2-6};
       const {k,i,j}=P.coords(a);
       return {x:w/2+(k-S.graph.pan)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
     };
     const half=w/2/dx+1,vertices=[];
     for(let k=P.d?Math.ceil(S.graph.pan-half):0;k<=(P.d?S.graph.pan+half:0);k++){
-      for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(P.at(k,i,j));
+      if(chain)vertices.push(chain.at(k));
+      else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(P.at(k,i,j));
     }
     let bands='',nodes='',hint='';
     // The v and r rows are behind the 1 and h rows. Paint each entire
@@ -225,10 +288,11 @@ const Draw=(()=>{
         const seen=trail.has(key(a)+'/'+key(c));
         const live=currentMove&&(eq(a,S.current)&&eq(b,currentMove)||eq(c,S.current)&&eq(inv(b),currentMove));
         if(index>=H.gens.length&&!live)continue;
-        const color=col(b), sw=live?5:seen?3.8:2.55;
+        const color=generatorColor(S,b), sw=live?5:seen?3.8:chain?3.3:2.55;
         // Long jumps have their own arched track above/below the row.
         const long=Math.abs(tx)>dx*1.52;
-        const bend=long?(y<h/2?-1:1)*Math.min(2*Math.min(y-4,h-y-4),52+12*(index%3)):0;
+        const arc=long&&!P.X&&!P.V&&H.gens.length===2;
+        const bend=arc?(index?1:-1)*Math.min(h-28,124):long?(y<h/2?-1:1)*Math.min(2*Math.min(y-4,h-y-4),52+12*(index%3)):0;
         const mx=(x+end.x)/2,my=(y+end.y+bend)/2;
         const d='M'+x+' '+y+'Q'+mx+' '+(my+bend/2)+' '+end.x+' '+end.y;
         const line=(stroke,width)=>'<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"/>';
@@ -238,8 +302,8 @@ const Draw=(()=>{
         const shift=ty&&directed&&!long?(Math.abs(tx)>dx?.21:.16):0;
         const arrow=directed?'<path transform="translate('+(mx+tx*shift)+' '+(my+ty*shift)+') rotate('+angle+')" d="M-5 -5.5L7 0L-5 5.5Z" fill="'+color+'"/>':'';
         let body=line('white',sw+3.5)+line(color,sw)+arrow;
-        if(long||moves.filter(m=>family(m)===family(b)).length>1)
-          body+='<foreignObject x="'+(mx-25)+'" y="'+(my+(bend<0?3:-23))+'" width="50" height="22"><div class="edge-name" style="color:'+color+'">'+math(label(b))+'</div></foreignObject>';
+        if(chain||long||moves.filter(m=>family(m)===family(b)).length>1)
+          body+='<foreignObject x="'+(mx-25)+'" y="'+(my+(arc?(bend<0?-25:3):bend<0?3:-25))+'" width="50" height="22"><div class="edge-name" style="color:'+color+'">'+math(generatorName(S,b))+'</div></foreignObject>';
         const layer=box?2-P.coords(a).j-P.coords(c).j:1;
         if(live){
           layers[layer]+=line('#ffd35c',10)+body;
@@ -250,16 +314,20 @@ const Draw=(()=>{
       }
       if(!visible.has(key(a)))continue;
       const active=eq(S.current,a),saved=S.saved&&eq(Frieze.product(S.saved),a);
-      const title=nodeLabel(a,P,o.words,o.rtl);
+      const reduced=chain?alternatingWord(S,chain.coordinate(a)):'';
+      const geometric=chain?generatorName(S,a):label(a);
+      const title=chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
       const scale=Math.min(1,zoom*1.2),radius=(box?20:21)*scale;
       const wide=title.replace(/<[^>]+>/g,'').length;
       const size=Math.max(10,Math.min(20,58/wide))*scale;
       const circle='<circle class="hit" r="'+radius+'" fill="'+(active?'#fff4bd':tint)+'" stroke="'+(active?'#e9ac00':saved?'#08695f':eq(a,one)?'#226a60':'#8398a5')+'" stroke-width="'+(active||saved?3:1.3)+'"/>';
       const badge=saved||active&&S.saved?'<text x="17" y="-16" font-size="13" fill="#08695f">'+(saved&&active?'A=B':saved?'A':'B')+'</text>':'';
-      const content=circle+'<foreignObject x="-40" y="-17" width="80" height="34" pointer-events="none"><div class="node-label" style="font-size:'+size+'px">'+math(title)+'</div></foreignObject>'+badge;
+      const secondLabel=chain&&Math.abs(chain.coordinate(a))>=2?
+        '<foreignObject x="'+(-dx/2)+'" y="27" width="'+dx+'" height="32" pointer-events="none"><div class="node-label reduced" style="font-size:'+Math.min(18,dx/6)+'px">'+math(o.words?geometric:reduced)+'</div></foreignObject>':'';
+      const content=circle+'<foreignObject x="-40" y="-17" width="80" height="34" pointer-events="none"><div class="node-label" style="font-size:'+size+'px">'+math(title)+'</div></foreignObject>'+badge+secondLabel;
       nodes+='<g transform="translate('+x+' '+y+')" opacity="'+(active?1:opacity)+'">'+button(a,describe(a),content,'node')+'</g>';
     }
     return svg(w,h,bands+layers.join('')+nodes+hint);
   }
-  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,generatorName,generatorColor,generatorInk};
 })();

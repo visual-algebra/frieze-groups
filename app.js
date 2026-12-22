@@ -4,13 +4,15 @@
   const {E,one,eq,key,decode,t,h,v,r,g,mul,inv,product,subgroup,groups,iuc,defaults,choices,parse,path}=Frieze;
   const {col,math,letters,label,ink,word,fri,abstract,presentation,strip,graph,describe}=Draw;
   const modal=$('#dialog'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const opts={numbers:false,shade:true,track:true,axes:true,centers:true,period:false,all:false,motif:'book',
+  const narrow=matchMedia('(max-width: 720px)');
+  const opts={numbers:true,shade:true,track:true,axes:true,centers:true,period:false,all:false,motif:'book',
     words:false,rtl:false,steps:false,reveal:true};
   const S={opts,graph:{zoom:1,pan:0},strip:{zoom:1,pan:0}};
   const pressed=b=>'aria-pressed="'+!!b+'"';
   const name=n=>math(fri(n))+' <span class="iuc">'+iuc[n]+'</span>';
   const action=(a,text,ic='')=>'<button data-action="'+a+'">'+(ic?icon(ic,16):'')+text+'</button>';
-  const format=arr=>word(arr,opts.rtl);
+  const genInk=a=>Draw.generatorInk(S,a);
+  const format=arr=>word(arr,opts.rtl,S.line?genInk:ink);
   const zoomTools=target=>'<div class="zoom" data-target="'+target+'">'+
     '<button data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>'+
     '<button data-zoom="home" aria-label="Recenter" title="Recenter">'+icon('home',15)+'</button>'+
@@ -28,20 +30,24 @@
   function select(n,gens=defaults[n]){
     home();
     S.strip.pan=0;
+    const {targets,by}=Frieze.conjugationChoices(groups[n]);
     Object.assign(S,{n,A:groups[n],H:subgroup(gens),choices:[...choices[n]],view:'ambient',
+      target:targets[0],by:by[0],hideAnswer:false,
       pattern:false,cosets:false,saved:null,relation:null,index:0,step:0});
+    S.line=Frieze.alternatingLine(S.H);
     for(const a of gens)if(!S.choices.some(b=>eq(a,b)))S.choices.push(a);
     render();
   }
   function changeGens(gens){
     S.pattern=false;home();S.saved=null;S.relation=null;S.H=subgroup(gens);
+    S.line=Frieze.alternatingLine(S.H);
     if(S.H.indexIn(S.A)===1)S.cosets=false;
     render();
   }
   function fit(){
-    const P=S.view==='only'?S.H:S.A, a=S.current;
+    const {P,dx,coordinate}=Draw.layout(S), a=S.current;
     if(!P.has(a))return;
-    const k=P.coords(a).k,bounds=$('#canvas').clientWidth/(2*(P.X&&P.V?136:120)*S.graph.zoom)-.65;
+    const k=coordinate(a),bounds=$('#canvas').clientWidth/(2*dx)-.65;
     if(Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
     const focus=a.n+Frieze.sx(a)*(S.pattern?(S.H.X?.n||0)/2:0);
     if(Math.abs(focus-S.strip.pan)>$('#strip').clientWidth/(276*S.strip.zoom)-.45)S.strip.pan=focus;
@@ -49,7 +55,8 @@
   function scenes(anim=frame){
     for(const [id,draw] of [['strip',strip],['canvas',graph]]){
       const el=$('#'+id+' .drawing');
-      if(el.clientWidth&&el.clientHeight)el.innerHTML=draw(S,el.clientWidth,el.clientHeight,anim);
+      const model=id==='strip'&&S.relation&&!S.pattern?{...S,highlight:highlightColumn(selectedPaths())}:S;
+      if(el.clientWidth&&el.clientHeight)el.innerHTML=draw(model,el.clientWidth,el.clientHeight,anim);
     }
   }
   function nav(){
@@ -64,25 +71,41 @@
       const sample=strip({...S,sample:true,A,H:A,current:one,view:'ambient',pattern:false,cosets:false,opts:{...opts,motif:'book',shade:false}},76,38,null,true);
       return '<button data-group="'+n+'" '+pressed(S.n===n)+'><span class="sample">'+sample+'</span><span>'+name(n)+'</span></button>';
     }).join('');
-    $('#presentation').innerHTML=math(fri(S.n)+' = '+presentation(S.A))+
+    const linePresentation=S.line&&S.H.indexIn(S.A)===1;
+    $('#presentation').innerHTML=math(fri(S.n)+' = '+(linePresentation?pairPresentation():presentation(S.A)))+
       (opts.reveal?math(' ≅ '+abstract(S.A)):'');
     $('#choices').innerHTML=S.choices.map((a,i)=>{
       const enabled=S.H.gens.some(b=>eq(a,b));
-      return '<div class="chip" style="--c:'+col(a)+'"><button data-gen="'+key(a)+'" '+pressed(enabled)+' title="'+(enabled?'Remove ':'Enable ')+describe(a)+'"><span class="check">'+(enabled?icon('check',13):'')+'</span>'+math(Draw.short(a))+'</button>'+
+      return '<div class="chip" style="--c:'+Draw.generatorColor(S,a)+'"><button data-gen="'+key(a)+'" '+pressed(enabled)+' title="'+(enabled?'Remove ':'Enable ')+describe(a)+'"><span class="check">'+(enabled?icon('check',13):'')+'</span>'+math(Draw.generatorName(S,a))+'</button>'+
         (i>=choices[S.n].length?'<button data-remove="'+key(a)+'" aria-label="Delete generator">×</button>':'')+'</div>';
     }).join('');
     const moves=[...new Map(S.H.gens.flatMap(a=>eq(a,inv(a))?[a]:[a,inv(a)]).map(a=>[key(a),a])).values()];
-    $('#board').innerHTML=moves.map(a=>'<button class="move" data-move="'+key(a)+'" style="--c:'+col(a)+'" title="'+describe(a)+'">'+math(Draw.short(a))+'</button>').join('')||'<small>Enable a generator below.</small>';
+    $('#board').innerHTML=moves.map(a=>'<button class="move" data-move="'+key(a)+'" style="--c:'+Draw.generatorColor(S,a)+'" title="'+describe(a)+'">'+math(Draw.generatorName(S,a))+'</button>').join('')||'<small>Enable a generator below.</small>';
+    pairProducts();
     $$('[data-view]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.view===S.view));
     $('#cosets').checked=S.cosets;
     $('#cosets').disabled=S.H.indexIn(S.A)===1;
     $('[data-action="relations"]').setAttribute('aria-pressed',!!S.relation);
   }
+  function pairPresentation(){
+    const {first,second}=S.line,a=genInk(first),b=genInk(second);
+    return '⟨'+a+', '+b+' &nbsp;|&nbsp; '+a+'<sup>2</sup> = '+b+'<sup>2</sup> = 1⟩';
+  }
+  function pairProducts(){
+    const row=$('#products'),chain=Draw.layout(S).line;
+    row.hidden=!chain;
+    if(!chain){row.innerHTML='';return}
+    const {first,second}=chain;
+    row.innerHTML=(S.H.indexIn(S.A)===1?'':math(pairPresentation()))+
+      [[first,second],[second,first]].map((moves,i)=>
+        '<button class="tint" data-pair="'+i+'" title="Play from the identity">'+icon('play',14)+
+        format(moves)+math(' = '+ink(product(moves)))+'</button>').join('');
+  }
   function summary(){
     const {A,H}=S,index=H.indexIn(A);
-    const generators=math('⟨'+(H.gens.map(ink).join(', ')||'1')+'⟩');
+    const generators=math('⟨'+(H.gens.map(genInk).join(', ')||'1')+'⟩');
     const facts=opts.reveal?'<div class="facts flex">'+
-      (H.type?math(fri(H.type)+' ≅ '+abstract(H))+'<span class="iuc">IUC <i>'+iuc[H.type]+'</i></span>':'Order '+H.size+' '+math(abstract(H)))+
+      (H.type?math(fri(H.type)+' ≅ '+abstract(H)):'Order '+H.size+' '+math(abstract(H)))+
       '<span>Index <b>'+(index===Infinity?'∞':index)+'</b></span>'+
       (H.d?'<span>Period '+math(ink(E(H.d)))+'</span>':'')+'</div>':action('reveal','Reveal type');
     $('#summary').innerHTML='<div class="row"><div class="flex result"><h3>Generated subgroup</h3>'+generators+facts+'</div>'+
@@ -91,7 +114,7 @@
       (S.cosets?'<p><span class="dot"></span>Identity component &nbsp; <span class="dot other"></span>'+(index===2?'Other coset':index>8?'Colors repeat outside the identity component':'Other components use additional colors')+'</p>':'');
   }
   function status(){
-    $('#state').innerHTML='Current '+math(label(S.current));
+    $('#state').innerHTML='Current '+math(S.line?indexed(S.current):label(S.current));
     const formula=arr=>format(arr)+(arr.length>1?math(' = '+label(product(arr))):'');
     $('#calculation').innerHTML=S.saved?'<div>A &nbsp;'+formula(S.saved)+'</div><div>B &nbsp;'+formula(S.moves)+'</div><strong>'+
       (eq(product(S.saved),S.current)?'Same endpoint':'Different endpoints')+'</strong>':
@@ -124,7 +147,7 @@
         scenes();requestAnimationFrame(tick);return;
       }
       frame=null;S.current=mul(S.current,move);S.moves.push(move);S.last=move;
-      fit();status();if(S.relation)relations();scenes();run();
+      fit();status();if(S.saved)relations();scenes();run();
     }
     tick(start);
   }
@@ -167,7 +190,7 @@
     const checks=(rows)=>rows.map(([k,l])=>'<label><input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'>'+l+'</label>').join('');
     const dropdown=(k,l,items)=>'<label>'+l+'<select data-opt="'+k+'">'+items.map(([val,text])=>'<option value="'+val+'" '+(opts[k]===val?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
     open('Display','<div class="options"><h3>Frieze</h3>'+
-      checks([['numbers','Number motifs'],['shade','Two-tone shading'],['track','Track one motif'],['axes','Reflection axes'],['centers','Rotation centers'],['all','Include inactive axes and centers'],['period','Mark the subgroup period']])+
+      checks([['shade','Two-tone shading'],['track','Track one motif'],['axes','Reflection axes'],['centers','Rotation centers'],['all','Include inactive axes and centers'],['period','Mark the subgroup period']])+
       '<h3>Graph and notation</h3>'+
       dropdown('steps','Graph moves',[[false,'One motion'],[true,'Step by step']])+
       dropdown('words','Vertex labels',[[false,'Geometric'],[true,'Generator words']])+
@@ -211,31 +234,140 @@
     if(S.n===6)list.push([[E(i,i%2?2:0),g],[E(i+1,(i+1)%2?2:0)],true]);
     return list;
   }
+  const isConjugation=()=>!S.saved&&S.relation==='conjugation';
+  function selectedPaths(){
+    if(S.saved)return [S.saved,S.moves];
+    if(isConjugation())return Frieze.conjugation(S.by,S.target,opts.rtl);
+    return examples()[S.relation-1];
+  }
+  function highlightColumn([,[result]]){
+    return isConjugation()&&(result.f&1)?result.n/2:0;
+  }
+  const indexed=a=>a.f&1?letters(Frieze.family(a),a.n):Draw.short(a);
+  function generatingSets(){
+    const options=[
+      [],
+      [['Translation and two reflections',[t,h,v]],['Two reflections',[h,E(1,1)]],['Mirrors two intervals apart',[h,E(2,1)]],['Glide and reflection',[g,h]],['Two perpendicular mirrors',[h,v]]],
+      [['Glide and reflection',[g,h]],['Reflection and half-turn',[h,E(1,3)]],['Two reflections',[h,E(2,1)]]],
+      [['Translation and reflection',[t,h]],['Two reflections',[h,E(1,1)]],['Mirrors two intervals apart',[h,E(2,1)]]],
+      [['Translation and half-turn',[t,r]],['Two half-turns',[r,E(1,3)]]],
+      [['Translation and flip',[t,v]],['Glide and flip',[g,v]],['Translation and glide',[t,g]]],
+      [['One glide',[g]],['Steps of 2 and 3',[E(2),E(3,2)]]],
+      [['One translation',[t]],['Steps of 2 and 3',[E(2),E(3)]]]
+    ];
+    return options[S.n];
+  }
+  function chooseSet(gens){
+    select(S.n,gens);
+    if(S.H.indexIn(S.A)!==1){
+      S.view=S.line?'only':'highlight';
+      S.cosets=eq(gens[0],g);
+    }
+    render();
+  }
+  function sets(){
+    const items=generatingSets().map(([title,gens],i)=>{
+      const H=subgroup(gens),index=H.indexIn(S.A);
+      const pair=Frieze.alternatingLine(H);
+      const selected=gens.length===S.H.gens.length&&gens.every(a=>S.H.gens.some(b=>eq(a,b)));
+      const description=pair?'Alternating line':!H.d?'Square':S.n===1&&index===2?'Interlocking cosets':
+        gens.length===3?'Box graph':H.X||H.V?'Ladder':gens.length===2?'Arcs above and below the line':'Infinite line';
+      const scope=index===1?'Full group':index===Infinity?'Finite subgroup':'Index '+index+' subgroup';
+      return '<button class="set-choice" '+pressed(selected)+' data-set="'+i+'"><span><b>'+title+'</b><small>'+description+(opts.reveal?' · '+scope:'')+'</small></span>'+
+        math('⟨'+gens.map(a=>Draw.generatorInk({H,line:pair},a)).join(', ')+'⟩')+'</button>';
+    }).join('');
+    open('Generating sets',items+'<p>Choose a set to start at the identity. Use the generator checkboxes to change individual edges.</p>');
+  }
+  function conjugationPicker(){
+    const {targets,by}=Frieze.conjugationChoices(S.A);
+    function buttons(name,items,title){
+      return '<div class="pick" role="group" aria-label="'+title+'"><h3>'+title+'</h3>'+
+        items.map(move=>'<button data-pick="'+name+'" data-value="'+key(move)+'" '+pressed(eq(move,S[name]))+
+          ' title="'+describe(move)+'" style="--c:'+col(move)+'">'+math(indexed(move))+'</button>').join('')+'</div>';
+    }
+    return '<div class="conjugation-picker">'+buttons('target',targets,'Conjugate')+buttons('by',by,'By')+
+      '<label><input id="hide-answer" type="checkbox" '+(S.hideAnswer?'checked':'')+'>Hide answer</label></div>';
+  }
+  function conjugationNote(result){
+    const target=S.target;
+    if(S.hideAnswer){
+      if(target.f&1)return target.f===1?'Which axis gives the same reflection?':'Which point gives the same half-turn?';
+      return 'Which single move has the same effect?';
+    }
+    if(!S.A.X)return 'This group is abelian. Every conjugation leaves the chosen symmetry unchanged.';
+    if(eq(target,v))return 'The top-bottom flip commutes with every symmetry in this group, so every conjugation fixes it.';
+    if(target.f&1){
+      const reflection=target.f===1;
+      const place=n=>math(letters(reflection?'ℓ':'p',n));
+      const type=reflection?'reflection axis':'half-turn center';
+      const where=eq(target,result)?'The '+type+' stays at '+place(target.n)+'.':
+        'The '+type+' moves from '+place(target.n)+' to '+place(result.n)+'.';
+      const parity='Both indices are '+(target.n%2?'odd':'even')+'.';
+      return where+' '+parity;
+    }
+    const kind=target.f===0?'translation':'glide';
+    return eq(target,result)?'The '+kind+' keeps its direction and distance.':
+      'The '+kind+' reverses direction and keeps the same distance.';
+  }
+  function conjugationRule(){
+    const x=S.by,y=S.target;
+    if(!(y.f&1)||eq(x,v))return '';
+    const m=Frieze.family(y),z=Frieze.family(x);
+    const di='<i>i</i>',dk='<i>k</i>';
+    const forward=z==='t'?letters(z,dk,true):letters(z,dk);
+    const backward=x.f&1?forward:z==='t'?letters(z,'−'+dk,true):letters(z,'−'+dk);
+    const sub=x.f&1?'2'+dk+'−'+di:di+(opts.rtl?'+':'−')+'2'+dk;
+    return '<span class="general-rule">'+math(forward+' '+letters(m,di)+' '+backward+' = '+letters(m,sub))+'</span>';
+  }
+  function resultLabel(result){
+    if(!S.hideAnswer)return indexed(result);
+    if(result.f&1)return letters(Frieze.family(result),'?');
+    return '?';
+  }
   // Use a common, fixed grid for every picture. The labels travel with
   // their original motifs, so the two routes can be read without playback.
   function diagram(pair){
     const [a,b]=pair,same=eq(product(a),product(b));
     const triangle=same&&a.length===2&&b.length<=1;
     const square=same&&((a.length===2&&b.length===2)||(a.length===3&&b.length===1));
-    const tw=square?366:236,th=148,dx=tw+96,dy=182;
+    const conjugating=isConjugation(),result=b[0];
+    const highlight=highlightColumn(pair);
+    // On phones crop both sides of the common grid by the same amount.
+    // Keep enough columns to see the marked motifs through all three moves.
+    let radius=narrow.matches?1:3;
+    if(square){
+      let column=highlight;
+      for(const move of [one,...a]){
+        column=Frieze.sx(move)*column+move.n;
+        radius=Math.max(radius,Math.min(4,Math.ceil(Math.abs(column))));
+      }
+    }
+    const unit=square?narrow.matches?50:56:78;
+    const tw=square?(2*radius+1)*unit:236,th=square?154:148,dx=tw+(narrow.matches?70:106),dy=224;
     const columns=square?1:Math.max(2,a.length,b.length);
     const width=tw+dx*columns+8,height=th+(triangle?78:dy)+8;
     const start=[tw/2+4,th/2+4],at=(i,j)=>[start[0]+dx*i,start[1]+dy*j];
     const end=triangle?at(2,0):square?at(a.length===3?0:1,1):at(columns,0);
     const focus=pair[2]&&[1,3].includes(a[0].f)?a[0]:null;
+    // In the conjugation square the left column shows the resulting
+    // mirror or center, and the right column shows the original one.
+    // A half-integral center sits between two adjacent numbered columns.
     let tiles='',arrows='';
     const drawTile=([x,y],point)=>{
       const last=focus?(eq(point,one)?focus:point):null;
+      const outer=conjugating&&x===start[0]&&!S.hideAnswer&&!eq(result,a[1])?result:null;
+      const reference=square||!focus?{inner:conjugating?a[1]:null,outer}:null;
       const mini=strip({...S,current:point,last,pattern:false,diagram:true,view:'ambient',cosets:false,
+        reference,highlight,
         opts:{...opts,numbers:true,shade:true,track:false,axes:!square,centers:!square,all:false,period:false,motif:'book'},
-        strip:{pan:0,zoom:(square?52:78)/138}},tw,th);
+        strip:{pan:0,zoom:unit/138}},tw,th);
       tiles+='<svg class="tile" x="'+(x-tw/2)+'" y="'+(y-th/2)+'" width="'+tw+'" height="'+th+'" data-point="'+key(point)+'">'+mini+'</svg>';
     };
-    function arrow(from,to,move,curve=false){
-      const [x,y]=from,[u,v]=to,c=eq(move,one)?'#667983':col(move);
+    function arrow(from,to,move,curve=false,direct=false){
+      const [x,y]=from,[u,v]=to,c=direct?'#8b34c6':eq(move,one)?'#667983':col(move);
       const horizontal=y===v,sign=Math.sign(horizontal?u-x:v-y);
       const x1=x+(horizontal?sign*(tw/2+8):0),x2=u-(horizontal?sign*(tw/2+8):0);
-      const y1=y+(horizontal?0:sign*58),y2=v-(horizontal?0:sign*58);
+      const y1=y+(horizontal?0:sign*80),y2=v-(horizontal?0:sign*80);
       let line='M'+x1+' '+y1+'L'+x2+' '+y2, angle=Math.atan2(y2-y1,x2-x1)*180/Math.PI;
       let tx=(x1+x2)/2+(horizontal?0:-22),ty=(y1+y2)/2+(horizontal?-20:0),ex=x2,ey=y2;
       if(curve){
@@ -245,7 +377,7 @@
         angle=Math.atan2(ey-bottom,80)*180/Math.PI;
         tx=(x+u)/2;ty=ey+32;
       }
-      const symbol=focus&&(move.f&1)?letters(Frieze.family(move),move.n):Draw.short(move);
+      const symbol=direct?resultLabel(move):focus||conjugating?indexed(move):Draw.short(move);
       arrows+='<path d="'+line+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'+
         '<path d="M0 0L-11 5V-5Z" transform="translate('+ex+' '+ey+') rotate('+angle+')" fill="'+c+'"/>'+
         '<foreignObject x="'+(tx-42)+'" y="'+(ty-18)+'" width="84" height="36"><div class="arrow-tag" style="color:'+c+'">'+math(symbol)+'</div></foreignObject>';
@@ -259,7 +391,7 @@
         route.forEach((pos,i)=>{
           const move=moves[i]||one;
           point=mul(point,move);
-          arrow(prev,pos,move,triangle&&route===routeB);
+          arrow(prev,pos,move,triangle&&route===routeB,conjugating&&route===routeB);
           if(pos!==end)drawTile(pos,point);
           prev=pos;
         });
@@ -278,31 +410,43 @@
         });
       }
     }
-    const size=Math.min(width,Math.max(570,Math.round(width*.78)));
+    const size=square&&narrow.matches?Math.round(width*.68):Math.min(width,Math.max(570,Math.round(width*.78)));
     return '<div class="routes"><svg class="diagram" viewBox="0 0 '+width+' '+height+'" style="max-width:'+width+'px;min-width:'+size+'px">'+tiles+arrows+'</svg></div>';
   }
   function relations(){
     const panel=$('#relations');
     panel.hidden=!S.relation;
     if(!S.relation){panel.innerHTML='';return}
-    const list=examples(),pair=S.saved?[S.saved,S.moves]:list[S.relation-1];
-    panel.innerHTML='<div class="row head"><h2>'+(S.saved?'Compare paths':'Relations')+'</h2><div class="flex">'+
+    const pair=selectedPaths(),conjugating=isConjugation();
+    const tabs='<div class="segmented" role="group" aria-label="Relation type">'+
+      '<button data-category="basic" '+pressed(!conjugating)+'>Basic relations</button>'+
+      '<button data-category="conjugation" '+pressed(conjugating)+'>Conjugation</button></div>';
+    const basic=()=>'<div class="flex equations">'+examples().map(([a,b],i)=>'<button data-rel="'+(i+1)+'" '+pressed(S.relation===i+1)+'>'+format(a)+' = '+format(b)+'</button>').join('')+'</div>';
+    const written=opts.rtl?[...pair[0]].reverse():pair[0];
+    const longWord=conjugating?math(written.map(a=>'<span style="color:'+col(a)+'">'+indexed(a)+'</span>').join(' ')):format(pair[0]);
+    const single=conjugating?math('<span style="color:#8b34c6">'+resultLabel(pair[1][0])+'</span>'):format(pair[1]);
+    panel.innerHTML='<div class="row head">'+(S.saved?'<h2>Compare paths</h2>':tabs)+'<div class="flex">'+
       (pair[2]?'<label>i <input type="number" id="index" min="-10000" max="10000" value="'+S.index+'"></label>':'')+
       (!S.saved?action('both','Play both','play')+action('next','Next step'):'')+
-      action('closeRelations','','close')+'</div></div>'+
-      (S.saved?'':'<div class="flex equations">'+list.map(([a,b],i)=>'<button data-rel="'+(i+1)+'" '+pressed(S.relation===i+1)+'>'+format(a)+' = '+format(b)+'</button>').join('')+'</div>')+
-      diagram(pair)+'<div class="path-controls"><button class="tint" data-play="0">'+icon('play',14)+format(pair[0])+'</button>'+
-      '<span class="conclusion">'+(eq(product(pair[0]),product(pair[1]))?' = ':' ≠ ')+'</span><button class="tint" data-play="1">'+icon('play',14)+format(pair[1])+'</button></div>';
+      '<button data-action="closeRelations" aria-label="Close relations">'+icon('close',16)+'</button></div></div>'+
+      (S.saved?'':conjugating?conjugationPicker():basic())+
+      diagram(pair)+'<div class="path-controls"><button class="tint" data-play="0">'+icon('play',14)+longWord+'</button>'+
+      '<span class="conclusion">'+(eq(product(pair[0]),product(pair[1]))?' = ':' ≠ ')+'</span><button class="tint" data-play="1">'+icon('play',14)+single+'</button>'+
+      (conjugating?'<p class="conjugation-note">'+conjugationNote(pair[1][0])+'</p>'+(S.hideAnswer?'':conjugationRule()):'')+'</div>';
+  }
+  function showRelations(){
+    render();
+    $('#relations').scrollIntoView({block:'nearest'});
   }
   function play(which){
-    const pair=S.saved?[S.saved,S.moves]:examples()[S.relation-1];
+    const pair=selectedPaths();
     const moves=which===2?[...pair[0],'home',...pair[1]]:pair[which];
     S.pattern=false;home();S.view='ambient';S.cosets=false;S.step=0;
     if(S.saved&&which===0)S.saved=pair[1];
     render();apply(moves);
   }
   const actions={
-    reading,display,add:custom,close:()=>modal.close(),
+    reading,display,sets,add:custom,close:()=>modal.close(),
     restore:()=>select(S.n),
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
@@ -317,13 +461,13 @@
     },
     relations(){
       if(S.relation&&!S.saved)return actions.closeRelations();
-      S.saved=null;S.relation=S.n===1?8:1;S.index=0;S.step=0;render();
+      S.saved=null;S.relation=S.n===1?8:1;S.index=0;S.step=0;showRelations();
     },
     closeRelations(){S.relation=null;S.saved=null;render()},
     both:()=>play(2),
     next(){
       if(busy)return;
-      const [a,b]=examples()[S.relation-1],steps=[...a,'home',...b];
+      const [a,b]=selectedPaths(),steps=[...a,'home',...b];
       if(!S.step||S.step>=steps.length){S.pattern=false;home();S.step=0;S.view='ambient';S.cosets=false;render()}
       apply([steps[S.step++]]);
     },
@@ -343,7 +487,7 @@
     },
     info(){
       const H=S.H;
-      open('Generated subgroup','<p class="big">'+math(presentation(H))+'</p>'+
+      open('Generated subgroup','<p class="big">'+math(S.line?pairPresentation():presentation(H))+'</p>'+
         '<p>This presentation uses a standard generating set for the subgroup.</p>'+
         '<p>'+(H.d?'The shortest positive translation is '+math(ink(E(H.d)))+'.':'This finite group contains no nonidentity translations.')+'</p>'+
         '<p>'+[1,3].filter(f=>H.reps.has(f)).map(f=>{
@@ -358,14 +502,17 @@
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
         '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
-        '<p>Use Display to number the motifs. Relations uses numbered book motifs on the same fixed grid throughout each diagram.</p><p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
+        '<p>Use Numbers beside the motifs to toggle numbering. Relations always uses numbered book motifs. Follow the blue column against the fixed grid. For a mirror or center between columns, follow both neighbors.</p>'+
+        '<p>In Conjugation, follow the three arrows clockwise from the top left, then compare with the direct purple arrow. Hide the answer to predict its label.</p>'+
+        '<p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
       open('Things to try',[
         ['curtains','Find the two cosets of ⟨g,h⟩','Remove t and v from Fri₁ and add g. The glide crosses the box with each step. Color cosets reveals two interlocking curtains. Turn it off to isolate the identity component.'],
-        ['adjacent','Two neighboring mirrors','Try ⟨h₀, h₁⟩. Which translation do they generate?'],
-        ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with the previous example. What changes about the period and index?'],
+        ['adjacent','Two reflections generate an infinite line','Start with ⟨h₀, h₁⟩ in Fri₃. Play both products, then switch to translation and reflection under Generating sets. How does the line become a ladder?'],
+        ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with ⟨h₀, h₁⟩ inside Fri₁. What changes about the period and index?'],
         ['four','A finite subgroup','Start with ⟨h, v⟩. How many vertices can you reach?'],
+        ['conjugation','Conjugation preserves structure','Follow the blue pair through t, h₀ and t⁻¹. Try h₁ instead of h₀. Which axes can you reach from each mirror?'],
         ['relation','Move a mirror','Compare hᵢ followed by t with a single reflection. Change i and play both paths.']
       ].map(([id,title,p])=>'<button class="idea" data-idea="'+id+'"><b>'+title+'</b><span>'+p+'</span></button>').join(''));
     }
@@ -375,6 +522,12 @@
     if(!b||b.disabled)return;
     const d=b.dataset;
     if(d.action)return actions[d.action]();
+    if(d.set!==undefined){modal.close();return chooseSet(generatingSets()[+d.set][1])}
+    if(d.pair!==undefined){
+      const {first,second}=S.line;
+      home();S.saved=null;S.relation=null;render();
+      return apply(+d.pair?[second,first]:[first,second]);
+    }
     if(d.reading){opts.rtl=d.reading==='rtl';modal.close();return render()}
     if(d.motif){opts.motif=d.motif;return render()}
     if(d.group)return select(+d.group);
@@ -402,12 +555,21 @@
       else scene.zoom=Math.min(2,Math.max(.62,scene.zoom*(d.zoom==='in'?1.2:1/1.2)));
       return scenes();
     }
+    if(d.category){
+      S.relation=d.category==='conjugation'?'conjugation':S.n===1?8:1;
+      S.step=0;return showRelations();
+    }
+    if(d.pick){
+      S[d.pick]=decode(d.value);S.step=0;relations();return scenes();
+    }
     if(d.rel){S.relation=+d.rel;S.step=0;return relations()}
     if(d.play!==undefined)return play(+d.play);
     if(d.idea){
       modal.close();
       if(d.idea==='curtains')return actions.curtains();
-      if(d.idea==='relation'){select(1);S.relation=8;S.index=1;return render()}
+      if(d.idea==='adjacent')return select(3,[h,E(1,1)]);
+      if(d.idea==='conjugation'){select(1);S.relation='conjugation';return showRelations()}
+      if(d.idea==='relation'){select(1);S.relation=8;S.index=1;return showRelations()}
       select(1,[h,d.idea==='four'?v:E(d.idea==='apart'?2:1,1)]);
       S.view='highlight';render();
     }
@@ -419,6 +581,7 @@
       render();
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}
+    if(el.id==='hide-answer'){S.hideAnswer=el.checked;relations()}
     if(el.id==='cosets'){
       S.cosets=el.checked;
       if(S.cosets){S.pattern=false;S.view='highlight'}
@@ -446,14 +609,15 @@
       if(!drag||!e.buttons)return;
       if(!moved&&Math.abs(e.clientX-drag.x)<5)return;
       moved=true;el.setPointerCapture(e.pointerId);
-      const P=S.view==='only'?S.H:S.A;
+      const {P,dx}=Draw.layout(S);
       if(which==='graph'&&!P.d)return;
-      const dx=which==='strip'?138:P.X&&P.V?136:120;
-      S[which].pan=drag.pan+(drag.x-e.clientX)/(dx*S[which].zoom);scenes();
+      const spacing=which==='strip'?138*S.strip.zoom:dx;
+      S[which].pan=drag.pan+(drag.x-e.clientX)/spacing;scenes();
     };
     el.onpointerup=el.onpointercancel=()=>drag=null;
     el.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true);
     new ResizeObserver(()=>scenes()).observe(el);
   }
+  narrow.addEventListener('change',()=>{if(S.relation)relations()});
   select(1);
 })();

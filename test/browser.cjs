@@ -22,6 +22,11 @@ const assert=require('node:assert/strict');
     }
     for(const file of ['index.html','dist/Frieze Groups.html']){
       await p.goto(pathToFileURL(file).href);await p.evaluate(()=>document.fonts.ready);
+      assert(await p.isChecked('[data-opt=numbers]'));
+      assert.equal(await p.locator('#summary .iuc').count(),0);
+      assert.equal(await p.locator('#groups .iuc').count(),7);
+      await p.uncheck('[data-opt=numbers]');
+      assert.equal(await p.locator('#strip .motif-number').count(),0);
       for(let i=1;i<=7;i++){
         await group(i);
         await summary(new RegExp('Fri'+i+'.*Index 1'));
@@ -33,6 +38,13 @@ const assert=require('node:assert/strict');
           await click('[data-rel="'+j+'"]');
           assert(!(await txt('.conclusion')).includes('≠'));
         }
+        await click('[data-category=conjugation]');
+        assert.equal(await p.locator('.diagram .tile').count(),4);
+        assert.equal(await p.locator('.tile .reference[data-axis="0"]').count(),4);
+        assert.equal(await p.locator('#strip .motif-number').count(),0);
+        assert(await p.locator('.diagram .motif-number').count()>0);
+        await action('both');
+        assert.equal(await txt('.conclusion'),' = ');
       }
       await group(1);
       assert.equal(await p.locator('[data-action=curtains]').count(),0);
@@ -41,8 +53,39 @@ const assert=require('node:assert/strict');
       const columns=async selector=>p.locator(selector+' .motif-number').evaluateAll(items=>items.filter(el=>+el.getAttribute('y')<74&&+el.getAttribute('x')>0&&+el.getAttribute('x')<236).sort((x,y)=>+x.getAttribute('x')-y.getAttribute('x')).map(el=>el.textContent));
       for(const [key,values] of [['0:0',['−1','0','1']],['0:1',['1','0','−1']],['1:1',['2','1','0']]])
         assert.deepEqual(await columns('[data-point="'+key+'"]'),values);
+      await click('[data-category=conjugation]');
+      const long=()=>txt('[data-play="0"]'),short=()=>txt('[data-play="1"]');
+      assert.equal(await short(),'h−2');
+      assert.match(await txt('.general-rule'),/i−2k/);
+      assert.equal(await p.locator('.tile .reference[data-axis="-2"]').count(),2);
+      assert.equal(await p.locator('.tile [fill="#91bcff"]').count(),4);
+      await action('both');await state(/h−2/);
+      await p.check('#hide-answer');assert.equal(await short(),'h?');
+      assert.equal(await p.locator('.general-rule,.tile .reference[data-axis="-2"]').count(),0);
+      await p.uncheck('#hide-answer');
+      await click('[data-pick=target][data-value="1:1"]');assert.equal(await short(),'h−1');
+      assert.equal(await p.locator('.tile [fill="#91bcff"]').count(),8);
+      await click('[data-pick=target][data-value="0:3"]');assert.equal(await short(),'r−2');
+      await click('[data-pick=by][data-value="-2:0"]');assert.equal(await short(),'r4');
+      await click('[data-category=basic]');await click('[data-rel="3"]');
+      assert.match((await long()).replace(/\s/g,''),/tht/);
+      assert.equal(await short(),'h');
       await action('closeRelations');
-      await action('display');await p.check('[data-opt=numbers]');await action('close');
+      await p.check('[data-opt=numbers]');
+      await action('display');await p.uncheck('[data-opt=reveal]');await action('close');
+      await action('sets');assert.doesNotMatch(await txt('[data-set="1"]'),/Index/);
+      await action('close');await action('reveal');
+      await group(3);await action('sets');await click('[data-set="1"]');
+      // Read one rendered frame, since resizing the graph replaces its SVG.
+      const positions=await p.evaluate(()=>['0:0','0:1','1:0'].map(id=>
+        document.querySelector('[data-node="'+id+'"] circle.hit').getBoundingClientRect().x));
+      assert(positions[0]<positions[1]&&positions[1]<positions[2],JSON.stringify(positions));
+      assert.equal(await p.locator('.node-label.reduced').first().isVisible(),true);
+      await click('[data-pair="0"]');await state(/t$/);
+      await click('[data-pair="1"]');await state(/t−1$/);
+      await click('[data-node="1:0"]');await state(/t$/);
+      await action('sets');await click('[data-set="0"]');assert(await p.isHidden('#products'));
+      await group(7);await action('sets');await click('[data-set="1"]');await summary(/Fri7.*Index 1/);
       await group(3);assert(await p.locator('#strip .motif-number').evaluateAll(els=>els.length>0&&els.every(el=>+el.getAttribute('y')<80)));
       await group(1);
       await move('1:0');await move('0:1');await state(/h−1/);
@@ -73,6 +116,9 @@ const assert=require('node:assert/strict');
       await group(1);await action('relations');await click('[data-rel="8"]');
       await p.fill('#index','-2');await p.locator('#index').press('Tab');
       await action('both');await state(/h−1/);
+      await click('[data-category=conjugation]');assert.equal(await short(),'h2');
+      assert.match(await txt('.general-rule'),/i\+2k/);
+      await action('both');await state(/h2/);
       await group(2);await custom('t');assert.match(await txt('#error'),/outside/);await action('close');
       await action('expand');await p.keyboard.press('Escape');
       await group(1);await action('ideas');await click('[data-idea=curtains]');await summary(/Fri2.*Index 2/);

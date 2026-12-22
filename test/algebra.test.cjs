@@ -70,3 +70,46 @@ test('box coordinates, group membership and cosets agree with bounded walks',()=
     if(H.d)assert.equal(components.size,H.indexIn(groups[1]));
   }
 });
+test('Chapter 3 conjugation and changes of reading order',()=>{
+  const {conjugation,conjugationChoices}=require('../algebra.js');
+  assert.deepEqual(conjugation(t,h),[[t,h,E(-1)],[E(-2,1)]]);
+  assert.deepEqual(conjugation(t,h,true),[[E(-1),h,t],[E(2,1)]]);
+  assert.deepEqual(conjugation(t,r)[1],[E(-2,3)]);
+  assert.deepEqual(conjugation(h,g)[1],[inv(g)]);
+  assert.deepEqual(conjugation(g,E(1,1))[1],[E(-1,1)]);
+  assert.deepEqual(product([t,h,t]),h);
+  for(const A of groups.slice(1)){
+    const {targets,by}=conjugationChoices(A);
+    assert(targets.length&&by.length);
+    for(const rtl of [false,true])for(const x of by)for(const y of targets){
+      const [moves,[z]]=conjugation(x,y,rtl);
+      assert(moves.every(A.has)&&A.has(z));
+      assert(eq(product(moves),z));
+      assert(eq(mul(moves[0],y),mul(z,moves[0])));
+      assert.equal(z.f,y.f);
+      if(y.f&1){
+        assert.equal(Math.abs(z.n%2),Math.abs(y.n%2));
+        const index=x.f&1?2*x.n-y.n:y.n+(rtl?2:-2)*x.n;
+        assert.equal(z.n,index);
+      }else assert(z.n===sx(x)*y.n);
+      if(!A.X||eq(y,v))assert(eq(z,y));
+    }
+  }
+});
+test('two involutions give a line with alternating edges, including shifted pairs',()=>{
+  const {alternatingLine}=require('../algebra.js');
+  for(const gens of [[h,E(1,1)],[E(2,1),h],[E(-3,3),E(4,3)],[E(1,3),h],[E(-5,3),E(2,1)]]){
+    const H=subgroup(gens),line=alternatingLine(H);
+    assert(eq(line.at(0),one));
+    for(let k=-20;k<=20;k++){
+      const a=line.at(k);
+      assert(H.has(a));
+      assert.equal(line.coordinate(a),k);
+      assert(eq(mul(a,k%2?line.second:line.first),line.at(k+1)));
+      assert(eq(mul(a,k%2?line.first:line.second),line.at(k-1)));
+    }
+  }
+  assert.equal(alternatingLine(subgroup([h,v])),null);
+  assert.equal(alternatingLine(subgroup([h,r])),null);
+  assert.equal(alternatingLine(subgroup([h,t])),null);
+});

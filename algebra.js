@@ -60,6 +60,35 @@ const Frieze = (() => {
     return {gens,reps,d,step,size,type,B,X,V,basis,has,indexIn,coset,coords,at};
   }
   const groups=defaults.map(subgroup);
+  // For two distinct reversing involutions a,b, ab steps to the right.
+  // Even vertices are (ab)^k and odd vertices are (ab)^k a.
+  function alternatingLine(H){
+    if(H.gens.length!==2||!H.d||!H.gens.every(a=>a.f&1))return null;
+    const [first,second]=[...H.gens].sort((a,b)=>a.n-b.n);
+    const step=mul(first,second);
+    const coordinate=a=>a.f&1?2*((first.n-a.n)/step.n)+1:2*a.n/step.n;
+    function at(index){
+      const k=Math.floor(index/2);
+      const even=E(k*step.n,k%2?step.f:0);
+      return index%2?mul(even,first):even;
+    }
+    return {first,second,step,coordinate,at};
+  }
+  // Keep the written expression x y x⁻¹ fixed. Playback always consumes
+  // moves in time order, so right-to-left composition starts with x⁻¹.
+  function conjugation(x,y,rtl=false){
+    const moves=rtl?[inv(x),y,x]:[x,y,inv(x)];
+    return [moves,[product(moves)]];
+  }
+  function conjugationChoices(A){
+    const mirrors=[h,E(1,1),r,E(1,3)].filter(A.has);
+    const shifts=(A.has(t)?[t,inv(t),E(2),E(-2),g,inv(g)]:[g,inv(g),E(2),E(-2)]).filter(A.has);
+    const central=A.V?[v]:[];
+    const targets=A.X?[...mirrors,A.B,...central]:[...shifts,...central];
+    if(A.type===1)targets.push(g);
+    if(A.type===2)targets.splice(1,0,E(2,1));
+    return {targets,by:[...shifts,...mirrors,...central]};
+  }
   function parse(input){
     const s=input.trim().replace(/−/g,'-').replace(/[{}\s]/g,'');
     const m=/^([thgrv])([_^]?)([+-]?\d+)?$/.exec(s);
@@ -91,6 +120,6 @@ const Frieze = (() => {
     }
     return null;
   }
-  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path};
+  return {E,one,t,h,v,r,g,key,decode,eq,sx,sy,mul,product,inv,mod,family,iuc,defaults,choices,groups,subgroup,parse,path,conjugation,conjugationChoices,alternatingLine};
 })();
 if(typeof module!=='undefined')module.exports=Frieze;
