@@ -214,3 +214,29 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
 #summary .facts .iuc i{font:italic 16px Georgia,serif;letter-spacing:0;color:var(--ink)}
 .motif-number{font-family:Book,serif}
 #strip{height:clamp(160px,19svh,196px)}
+#motifs{margin-left:auto;flex-shrink:0}
+#motifs button{padding:4px 9px;font-size:12px;gap:4px}
+#order span{font-size:12px;color:var(--soft);font-weight:480;margin-right:6px}
+#dialog:has(.reading-guide){width:min(650px,96vw)}
+.reading-choice{display:grid;gap:6px;justify-content:stretch;width:100%;border:1px solid var(--border);text-align:left;white-space:normal;font-size:14px;font-weight:430;margin:12px 0;padding:13px 17px}
+.reading-choice .rule-name{display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:16px}
+.reading-guide .math{font-size:18px}
+.reading-guide .example{display:grid;grid-template-columns:1fr 8% 1fr 8% 1fr;align-items:center;justify-items:center;margin:4px 0}
+.example>svg{display:block;max-width:100%;height:auto}
+.example-arrow{display:grid;text-align:center;line-height:1;font-size:21px;transform:translateY(-8px)}
+@media(max-width:1200px){#order span{display:none}#motifs button{padding-inline:5px}}
+@media(max-width:1120px){#motifs{margin-left:0}.panel:first-of-type>.head{flex-wrap:wrap}#presentation{font-size:18px}}
+@media(max-width:840px){.tools{gap:1px}.tools button{font-size:12px;padding:7px 5px;gap:3px}.tools [data-action=relations] svg,.tools [data-action=ideas] svg{display:none}.mast{gap:6px}}
+@media(max-width:720px){
+  #motifs{width:auto}
+  #motifs button{flex:auto;font-size:12px}
+  .panel:first-of-type>.head{gap:8px}
+  .settings{top:-84px}
+  #dialog:has(.reading-guide){padding:14px}
+  .reading-choice{padding:10px 6px;font-size:13px}
+  .example-arrow{font-size:15px}
+}
+@media(max-width:515px){
+  #motifs{width:100%}
+  .panel:first-of-type>.head>.flex{width:100%;justify-content:space-between}
+}

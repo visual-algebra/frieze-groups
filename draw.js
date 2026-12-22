@@ -72,6 +72,10 @@ const Draw=(()=>{
       offset:(A.X?.n||0)/2+(mode==='book'||!A.X?0:.205),
       };
   }
+  function motifIcon(A,mode){
+    const shape=motif(A,mode).shape;
+    return '<svg width="18" height="22" viewBox="-20 -48 40 50" aria-hidden="true"><path d="'+paths[shape]+'" fill="#ff932c" stroke="#6c4219" stroke-width="1.9"/></svg>';
+  }
   function mark(shape,x,y,a,fill,scale,tracked,number){
     const moon=shape==='crescent', cx=moon?8:shape==='F'?-6:shape==='foot'?-2:5;
     const border=tracked?'<path d="'+paths[shape]+'" stroke="#10584f" stroke-linejoin="round" stroke-width="7" fill="none"/>'+
@@ -257,5 +261,5 @@ const Draw=(()=>{
     }
     return svg(w,h,bands+layers.join('')+nodes+hint);
   }
-  return {col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe};
 })();

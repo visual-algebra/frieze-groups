@@ -26,6 +26,7 @@
       </a>
       <h1>Frieze groups</h1>
       <div class="tools">
+        <button data-action="reading" aria-haspopup="dialog" title="How to read products"><span id="order"></span><span data-icon="chevron"></span></button>
         <button data-action="relations"><span data-icon="compare"></span>Relations</button>
         <button data-action="ideas" class="tint"><span data-icon="bulb"></span>Things to try</button>
         <button data-action="help" title="How to use this app" aria-label="Help"><span data-icon="help"></span></button>
@@ -40,6 +41,11 @@
     <section class="panel" aria-label="Frieze and switchboard">
       <div class="row head">
         <div id="presentation"></div>
+        <div id="motifs" class="segmented" role="group" aria-label="Motif">
+          <button data-motif="book">Book</button>
+          <button data-motif="F">Letter F</button>
+          <button data-motif="foot">Footprints</button>
+        </div>
         <div class="flex"><span id="state" aria-live="polite"></span><button data-action="reset"><span data-icon="reset"></span>Reset</button></div>
       </div>
       <div id="strip" class="scene"></div>

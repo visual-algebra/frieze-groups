@@ -27,7 +27,9 @@ Open [index.html](index.html) in a browser, or share [Frieze Groups.html](dist/F
 
 One unit is the shortest positive translation t of Fri₁. Line ℓᵢ crosses the midline at pᵢ, a distance i/2 from the origin. The map hᵢ reflects left to right across ℓᵢ. The map rᵢ is a half-turn about pᵢ. We abbreviate h₀ by h and r₀ by r. The top-bottom reflection v equals g₀. A glide gᵢ translates by i and flips top and bottom, so g = g₁ and g² = t². The same grid is used in every subgroup.
 
-The default reading order is left to right. Pressing h and then t gives ht = h₁. Changing the order in **Display** changes how the product is written while preserving the motions. Shading and the tracked mark help follow individual motifs. Neither affects the calculation of the symmetry group. A faded frieze shows the orbit of a motif under the subgroup. Use **Subgroup frieze** to see a pattern with the subgroup’s own symmetries.
+Select **Book**, **Letter F** or **Footprints** above the frieze to switch motifs without losing your current position.
+
+The default reading order is left to right. Click the reading direction in the top bar for an illustrated comparison of ht under both conventions. Pressing h and then t gives ht = h₁. Changing the order in **Display** changes how the product is written while preserving the motions. Shading and the tracked mark help follow individual motifs. Neither affects the calculation of the symmetry group. A faded frieze shows the orbit of a motif under the subgroup. Use **Subgroup frieze** to see a pattern with the subgroup’s own symmetries.
 
 ## Controls and limits
 

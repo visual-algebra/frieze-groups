@@ -245,6 +245,32 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
 #summary .facts .iuc i{font:italic 16px Georgia,serif;letter-spacing:0;color:var(--ink)}
 .motif-number{font-family:Book,serif}
 #strip{height:clamp(160px,19svh,196px)}
+#motifs{margin-left:auto;flex-shrink:0}
+#motifs button{padding:4px 9px;font-size:12px;gap:4px}
+#order span{font-size:12px;color:var(--soft);font-weight:480;margin-right:6px}
+#dialog:has(.reading-guide){width:min(650px,96vw)}
+.reading-choice{display:grid;gap:6px;justify-content:stretch;width:100%;border:1px solid var(--border);text-align:left;white-space:normal;font-size:14px;font-weight:430;margin:12px 0;padding:13px 17px}
+.reading-choice .rule-name{display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:16px}
+.reading-guide .math{font-size:18px}
+.reading-guide .example{display:grid;grid-template-columns:1fr 8% 1fr 8% 1fr;align-items:center;justify-items:center;margin:4px 0}
+.example>svg{display:block;max-width:100%;height:auto}
+.example-arrow{display:grid;text-align:center;line-height:1;font-size:21px;transform:translateY(-8px)}
+@media(max-width:1200px){#order span{display:none}#motifs button{padding-inline:5px}}
+@media(max-width:1120px){#motifs{margin-left:0}.panel:first-of-type>.head{flex-wrap:wrap}#presentation{font-size:18px}}
+@media(max-width:840px){.tools{gap:1px}.tools button{font-size:12px;padding:7px 5px;gap:3px}.tools [data-action=relations] svg,.tools [data-action=ideas] svg{display:none}.mast{gap:6px}}
+@media(max-width:720px){
+  #motifs{width:auto}
+  #motifs button{flex:auto;font-size:12px}
+  .panel:first-of-type>.head{gap:8px}
+  .settings{top:-84px}
+  #dialog:has(.reading-guide){padding:14px}
+  .reading-choice{padding:10px 6px;font-size:13px}
+  .example-arrow{font-size:15px}
+}
+@media(max-width:515px){
+  #motifs{width:100%}
+  .panel:first-of-type>.head>.flex{width:100%;justify-content:space-between}
+}
 
 </style>
 </head>
@@ -264,6 +290,7 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
       </a>
       <h1>Frieze groups</h1>
       <div class="tools">
+        <button data-action="reading" aria-haspopup="dialog" title="How to read products"><span id="order"></span><span data-icon="chevron"></span></button>
         <button data-action="relations"><span data-icon="compare"></span>Relations</button>
         <button data-action="ideas" class="tint"><span data-icon="bulb"></span>Things to try</button>
         <button data-action="help" title="How to use this app" aria-label="Help"><span data-icon="help"></span></button>
@@ -278,6 +305,11 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
     <section class="panel" aria-label="Frieze and switchboard">
       <div class="row head">
         <div id="presentation"></div>
+        <div id="motifs" class="segmented" role="group" aria-label="Motif">
+          <button data-motif="book">Book</button>
+          <button data-motif="F">Letter F</button>
+          <button data-motif="foot">Footprints</button>
+        </div>
         <div class="flex"><span id="state" aria-live="polite"></span><button data-action="reset"><span data-icon="reset"></span>Reset</button></div>
       </div>
       <div id="strip" class="scene"></div>
@@ -500,6 +532,10 @@ const Draw=(()=>{
       offset:(A.X?.n||0)/2+(mode==='book'||!A.X?0:.205),
       };
   }
+  function motifIcon(A,mode){
+    const shape=motif(A,mode).shape;
+    return '<svg width="18" height="22" viewBox="-20 -48 40 50" aria-hidden="true"><path d="'+paths[shape]+'" fill="#ff932c" stroke="#6c4219" stroke-width="1.9"/></svg>';
+  }
   function mark(shape,x,y,a,fill,scale,tracked,number){
     const moon=shape==='crescent', cx=moon?8:shape==='F'?-6:shape==='foot'?-2:5;
     const border=tracked?'<path d="'+paths[shape]+'" stroke="#10584f" stroke-linejoin="round" stroke-width="7" fill="none"/>'+
@@ -685,7 +721,7 @@ const Draw=(()=>{
     }
     return svg(w,h,bands+layers.join('')+nodes+hint);
   }
-  return {col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe};
 })();
 
 </script>
@@ -745,6 +781,12 @@ const Draw=(()=>{
     }
   }
   function nav(){
+    $('#order').innerHTML='<span>Reading order</span> '+(opts.rtl?'Right to left':'Left to right');
+    $$('[data-motif]').forEach(el=>{
+      const mode=el.dataset.motif;
+      el.setAttribute('aria-pressed',opts.motif===mode);
+      el.innerHTML=Draw.motifIcon(S.pattern?S.H:S.A,mode)+'<span>'+({book:'Book',F:'Letter F',foot:'Footprints'})[mode]+'</span>';
+    });
     $('#groups').innerHTML=groups.slice(1).map((A,i)=>{
       const n=i+1;
       const sample=strip({...S,sample:true,A,H:A,current:one,view:'ambient',pattern:false,cosets:false,opts:{...opts,motif:'book',shade:false}},76,38,null,true);
@@ -829,16 +871,34 @@ const Draw=(()=>{
     modal.innerHTML='<div class="dialog-head"><h2>'+title+'</h2><button data-action="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
     modal.showModal();
   }
+  function reading(){
+    const example=(rtl)=>{
+      const [first,second]=rtl?[t,h]:[h,t];
+      const result=mul(first,second);
+      const picture=point=>strip({...S,A:groups[1],H:groups[1],current:point,view:'ambient',
+        pattern:false,cosets:false,diagram:true,last:null,strip:{pan:0,zoom:52/138},
+        opts:{...opts,motif:'book',numbers:true,shade:true,track:false,axes:false,centers:false,period:false}},158,108);
+      const arrow=move=>'<span class="example-arrow" style="color:'+col(move)+'">'+math(label(move))+'<span>⟶</span></span>';
+      const note=rtl?'Standard function composition reads '+math('<i>h</i>(<i>t</i>(<i>x</i>))')+' from the inside out.':'The Visual Algebra book and videos use this convention.';
+      const steps=rtl?'Translate right, then reflect across ℓ₀.':'Reflect across ℓ₀, then translate right.';
+      return '<button class="reading-choice" data-reading="'+(rtl?'rtl':'ltr')+'" '+pressed(opts.rtl===rtl)+'>'+
+        '<span class="rule-name">'+(rtl?'Right to left':'Left to right')+(opts.rtl===rtl?icon('check',17):'')+'</span>'+
+        '<span>'+note+'</span><span class="example">'+picture(one)+arrow(first)+picture(first)+arrow(second)+picture(result)+'</span>'+
+        '<span>'+steps+' &nbsp; '+word([h,t],false)+math(' = '+ink(result))+'</span></button>';
+    };
+    open('Reading order','<div class="reading-guide"><p>Which move comes first in '+word([h,t],false)+'? Follow the pair numbered 0 in '+math(fri(1))+'.</p>'+
+      example(false)+example(true)+
+      '<p>The pair ends one step to the right in the first example and one step to the left in the second.</p>'+
+      '<p>Choose a convention above. Your current picture stays in place. The app rewrites your moves in the chosen order.</p></div>');
+  }
   function display(){
     const checks=(rows)=>rows.map(([k,l])=>'<label><input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'>'+l+'</label>').join('');
     const dropdown=(k,l,items)=>'<label>'+l+'<select data-opt="'+k+'">'+items.map(([val,text])=>'<option value="'+val+'" '+(opts[k]===val?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
     open('Display','<div class="options"><h3>Frieze</h3>'+
-      dropdown('motif','Motif',[['book','Book motifs'],['F','Letter F'],['foot','Footprints']])+
       checks([['numbers','Number motifs'],['shade','Two-tone shading'],['track','Track one motif'],['axes','Reflection axes'],['centers','Rotation centers'],['all','Include inactive axes and centers'],['period','Mark the subgroup period']])+
       '<h3>Graph and notation</h3>'+
       dropdown('steps','Graph moves',[[false,'One motion'],[true,'Step by step']])+
       dropdown('words','Vertex labels',[[false,'Geometric'],[true,'Generator words']])+
-      dropdown('rtl','Reading order',[[false,'Left to right'],[true,'Right to left']])+
       checks([['reveal','Show group types and index']])+'</div>');
   }
   function custom(){
@@ -970,7 +1030,7 @@ const Draw=(()=>{
     render();apply(moves);
   }
   const actions={
-    display,add:custom,close:()=>modal.close(),
+    reading,display,add:custom,close:()=>modal.close(),
     restore:()=>select(S.n),
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
@@ -1026,7 +1086,7 @@ const Draw=(()=>{
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
         '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
-        '<p>Use Display to number the motifs. Relations uses numbered book motifs on the same fixed grid throughout each diagram.</p><p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Change this under Display. Shading and tracking are visual aids and do not define the symmetry group.</p>');
+        '<p>Use Display to number the motifs. Relations uses numbered book motifs on the same fixed grid throughout each diagram.</p><p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
       open('Things to try',[
@@ -1043,6 +1103,8 @@ const Draw=(()=>{
     if(!b||b.disabled)return;
     const d=b.dataset;
     if(d.action)return actions[d.action]();
+    if(d.reading){opts.rtl=d.reading==='rtl';modal.close();return render()}
+    if(d.motif){opts.motif=d.motif;return render()}
     if(d.group)return select(+d.group);
     if(d.gen||d.remove){
       const id=d.gen||d.remove,remaining=S.H.gens.filter(a=>key(a)!==id);
@@ -1081,7 +1143,7 @@ const Draw=(()=>{
   document.addEventListener('change',e=>{
     const el=e.target,k=el.dataset.opt;
     if(k){
-      opts[k]=el.type==='checkbox'?el.checked:k==='motif'?el.value:el.value==='true';
+      opts[k]=el.type==='checkbox'?el.checked:el.value==='true';
       render();
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}

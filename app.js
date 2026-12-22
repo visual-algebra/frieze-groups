@@ -53,6 +53,12 @@
     }
   }
   function nav(){
+    $('#order').innerHTML='<span>Reading order</span> '+(opts.rtl?'Right to left':'Left to right');
+    $$('[data-motif]').forEach(el=>{
+      const mode=el.dataset.motif;
+      el.setAttribute('aria-pressed',opts.motif===mode);
+      el.innerHTML=Draw.motifIcon(S.pattern?S.H:S.A,mode)+'<span>'+({book:'Book',F:'Letter F',foot:'Footprints'})[mode]+'</span>';
+    });
     $('#groups').innerHTML=groups.slice(1).map((A,i)=>{
       const n=i+1;
       const sample=strip({...S,sample:true,A,H:A,current:one,view:'ambient',pattern:false,cosets:false,opts:{...opts,motif:'book',shade:false}},76,38,null,true);
@@ -137,16 +143,34 @@
     modal.innerHTML='<div class="dialog-head"><h2>'+title+'</h2><button data-action="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
     modal.showModal();
   }
+  function reading(){
+    const example=(rtl)=>{
+      const [first,second]=rtl?[t,h]:[h,t];
+      const result=mul(first,second);
+      const picture=point=>strip({...S,A:groups[1],H:groups[1],current:point,view:'ambient',
+        pattern:false,cosets:false,diagram:true,last:null,strip:{pan:0,zoom:52/138},
+        opts:{...opts,motif:'book',numbers:true,shade:true,track:false,axes:false,centers:false,period:false}},158,108);
+      const arrow=move=>'<span class="example-arrow" style="color:'+col(move)+'">'+math(label(move))+'<span>⟶</span></span>';
+      const note=rtl?'Standard function composition reads '+math('<i>h</i>(<i>t</i>(<i>x</i>))')+' from the inside out.':'The Visual Algebra book and videos use this convention.';
+      const steps=rtl?'Translate right, then reflect across ℓ₀.':'Reflect across ℓ₀, then translate right.';
+      return '<button class="reading-choice" data-reading="'+(rtl?'rtl':'ltr')+'" '+pressed(opts.rtl===rtl)+'>'+
+        '<span class="rule-name">'+(rtl?'Right to left':'Left to right')+(opts.rtl===rtl?icon('check',17):'')+'</span>'+
+        '<span>'+note+'</span><span class="example">'+picture(one)+arrow(first)+picture(first)+arrow(second)+picture(result)+'</span>'+
+        '<span>'+steps+' &nbsp; '+word([h,t],false)+math(' = '+ink(result))+'</span></button>';
+    };
+    open('Reading order','<div class="reading-guide"><p>Which move comes first in '+word([h,t],false)+'? Follow the pair numbered 0 in '+math(fri(1))+'.</p>'+
+      example(false)+example(true)+
+      '<p>The pair ends one step to the right in the first example and one step to the left in the second.</p>'+
+      '<p>Choose a convention above. Your current picture stays in place. The app rewrites your moves in the chosen order.</p></div>');
+  }
   function display(){
     const checks=(rows)=>rows.map(([k,l])=>'<label><input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'>'+l+'</label>').join('');
     const dropdown=(k,l,items)=>'<label>'+l+'<select data-opt="'+k+'">'+items.map(([val,text])=>'<option value="'+val+'" '+(opts[k]===val?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
     open('Display','<div class="options"><h3>Frieze</h3>'+
-      dropdown('motif','Motif',[['book','Book motifs'],['F','Letter F'],['foot','Footprints']])+
       checks([['numbers','Number motifs'],['shade','Two-tone shading'],['track','Track one motif'],['axes','Reflection axes'],['centers','Rotation centers'],['all','Include inactive axes and centers'],['period','Mark the subgroup period']])+
       '<h3>Graph and notation</h3>'+
       dropdown('steps','Graph moves',[[false,'One motion'],[true,'Step by step']])+
       dropdown('words','Vertex labels',[[false,'Geometric'],[true,'Generator words']])+
-      dropdown('rtl','Reading order',[[false,'Left to right'],[true,'Right to left']])+
       checks([['reveal','Show group types and index']])+'</div>');
   }
   function custom(){
@@ -278,7 +302,7 @@
     render();apply(moves);
   }
   const actions={
-    display,add:custom,close:()=>modal.close(),
+    reading,display,add:custom,close:()=>modal.close(),
     restore:()=>select(S.n),
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
@@ -334,7 +358,7 @@
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
         '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
-        '<p>Use Display to number the motifs. Relations uses numbered book motifs on the same fixed grid throughout each diagram.</p><p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Change this under Display. Shading and tracking are visual aids and do not define the symmetry group.</p>');
+        '<p>Use Display to number the motifs. Relations uses numbered book motifs on the same fixed grid throughout each diagram.</p><p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
       open('Things to try',[
@@ -351,6 +375,8 @@
     if(!b||b.disabled)return;
     const d=b.dataset;
     if(d.action)return actions[d.action]();
+    if(d.reading){opts.rtl=d.reading==='rtl';modal.close();return render()}
+    if(d.motif){opts.motif=d.motif;return render()}
     if(d.group)return select(+d.group);
     if(d.gen||d.remove){
       const id=d.gen||d.remove,remaining=S.H.gens.filter(a=>key(a)!==id);
@@ -389,7 +415,7 @@
   document.addEventListener('change',e=>{
     const el=e.target,k=el.dataset.opt;
     if(k){
-      opts[k]=el.type==='checkbox'?el.checked:k==='motif'?el.value:el.value==='true';
+      opts[k]=el.type==='checkbox'?el.checked:el.value==='true';
       render();
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}
