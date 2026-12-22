@@ -308,3 +308,8 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
   .direct-key{width:13px}
   #paths{padding-top:2px}
 }
+.trace-label{display:grid;place-items:center;height:100%;font-size:18px}
+.trace-label .math{background:#fffffff5;padding:2px 4px;border-radius:4px}
+.custom-pick{display:flex;border:1px solid var(--border);border-radius:7px;align-items:center}
+.custom-pick input{margin:0;width:75px;height:32px;border:none;padding:5px 7px;font-size:15px}
+.custom-pick button{min-width:28px;height:30px;border:0;color:var(--green);padding:4px}

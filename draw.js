@@ -41,7 +41,7 @@ const Draw=(()=>{
     return S.line&&(a.f&1)?letters(family(a),a.n):short(a);
   }
   const generatorInk=(S,a)=>'<span style="color:'+generatorColor(S,a)+'">'+generatorName(S,a)+'</span>';
-  const fri=n=>'Fri<sub>'+n+'</sub>';
+  const frz=n=>'Frz<sub>'+n+'</sub>';
   const abstract=A=>!A.type?A.size===4?letters('V',4):letters('C',A.size):
     (A.type<5?letters('D','∞'):letters('C','∞'))+([1,5].includes(A.type)?' × '+letters('C',2):'');
   function presentation(A){
@@ -258,28 +258,49 @@ const Draw=(()=>{
     const even=pairs>2?'('+a+b+')<sup>'+pairs+'</sup>':(a+b).repeat(pairs);
     return even+(length%2?a:'');
   }
-  function tracePaths(S){
-    const nodes=new Set(),edges=new Map(),start=S.trace[S.side]?.from||one;
-    const end=S.trace[S.side]?.to||S.trace[3].to;
-    for(const [side,{points,available}] of S.trace.entries()){
-      if((S.side!==-1&&side!==S.side)||(side===3&&S.hideAnswer))continue;
-      if(!available)continue;
-      points.forEach((a,i)=>{
-        nodes.add(key(a));
-        if(!i)return;
-        const b=points[i-1],id=key(b)+'/'+key(a),reverse=key(a)+'/'+key(b);
-        const edge=edges.get(id)||{};
-        if(side===3)edge.direct=true;
-        else edge.composite=true;
-        edges.set(id,edge);edges.set(reverse,edge);
-      });
+  // These are actions between corners, independent of which edges
+  // generate the background graph. Keep inverse traversals distinct.
+  function tracePaths(S,position,w,h,radius,dx){
+    const nodes=new Set(),chosen=S.trace[S.side];
+    const start=chosen?.from||one,end=chosen?.to||S.trace[1].to;
+    let lines='',labels='';
+    const visible=S.trace.filter((p,i)=>p.available&&(!S.hideAnswer||i<2));
+    for(const [i,p] of S.trace.entries()){
+      if(!visible.includes(p)||(chosen&&chosen!==p))continue;
+      const {from,to,move}=p,direct=i===3,color=direct?'#8b34c6':col(move);
+      nodes.add(key(from));nodes.add(key(to));
+      const a=position(from),b=position(to),x=b.x-a.x,y=b.y-a.y,len=Math.hypot(x,y);
+      if(!len||Math.max(a.x,b.x)<0||Math.min(a.x,b.x)>w)continue;
+      const same=visible.filter(q=>eq(q.from,from)&&eq(q.to,to)||eq(q.to,from)&&eq(q.from,to));
+      const horizontal=Math.abs(y)<1;
+      let bend=0,sideways=0;
+      if(same.length>1){
+        const gap=(same.indexOf(p)-(same.length-1)/2)*36;
+        if(Math.abs(x)<Math.abs(y))sideways=gap;
+        else bend=gap;
+      }
+      else if(horizontal&&len>1.4*dx)bend=(i===0||i===1?-1:1)*Math.min(62,a.y-12,h-a.y-12);
+      else if(!horizontal&&Math.abs(x)>dx*1.25)bend=direct?0:-24;
+      const mx=(a.x+b.x)/2+sideways,my=(a.y+b.y)/2+bend;
+      const cx=mx+sideways,cy=my+bend;
+      const angle=Math.atan2(b.y-cy,b.x-cx),u=Math.cos(angle),v=Math.sin(angle);
+      const ex=b.x-u*(radius+2),ey=b.y-v*(radius+2);
+      const d='M'+a.x+' '+a.y+'Q'+cx+' '+cy+' '+(ex-u*7)+' '+(ey-v*7);
+      const id=key(from)+'/'+key(to);
+      lines+='<g class="path-edge" data-edge="'+id+'"><path d="'+d+'" fill="none" stroke="white" stroke-width="7"/>'+
+        '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="3.4" '+(direct?'class="direct-path" stroke-dasharray="7 5"':'')+'/>'+
+        '<path d="M0 0L-12 -6V6Z" fill="'+color+'" transform="translate('+ex+' '+ey+') rotate('+angle*180/Math.PI+')"/></g>';
+      const symbol=move.f&1?letters(family(move),move.n):short(move);
+      const diagonal=direct&&!horizontal&&Math.abs(x)>dx*1.25;
+      const lx=same.length>1&&!horizontal?mx:diagonal?a.x+x*.30:horizontal?mx:mx+(direct?-21:21);
+      const ly=diagonal?a.y+y*.30+Math.sign(y)*21:horizontal?my+(bend>0||(!bend&&i===2)?17:-17):my-(i===1&&same.length===1?15:0);
+      labels+='<foreignObject x="'+(lx-48)+'" y="'+(Math.min(h-14,Math.max(14,ly))-14)+'" width="96" height="28"><div class="trace-label" style="color:'+color+'">'+math(symbol)+'</div></foreignObject>';
     }
-    return {nodes,edges,start,end};
+    return {nodes,start,end,overlay:'<g pointer-events="none">'+lines+labels+'</g>'};
   }
   function graph(S,w,h,anim){
     const {A,H,opts:o}=S,{P,line:chain,dx,coords,at,center}=layout(S,w);
-    const trace=S.trace?tracePaths(S):null;
-    if(trace)anim=null;
+    if(S.trace)anim=null;
     const box=P.X&&P.V, zoom=S.graph.zoom;
     const depth=box?Math.min(Math.max(dx*.38,Math.min(32,dx/2)),h*.21):0;
     const dy=Math.min(h-68-depth,124*zoom),top=(h-(P.X||P.V?dy:0)+depth)/2;
@@ -288,15 +309,17 @@ const Draw=(()=>{
       const {k,i,j}=coords(a);
       return {x:w/2+(k-center)*dx+(j-.5)*depth,y:top+dy*(P.X?i:j)-depth*j};
     };
+    const scale=Math.min(1,zoom*1.2,box?depth/32:dx/62),radius=(box?20:21)*scale;
+    const trace=S.trace?tracePaths(S,position,w,h,radius,dx):null;
     const half=w/2/dx+1,vertices=[];
     for(let k=P.d?Math.ceil(center-half):0;k<=(P.d?center+half:0);k++){
       if(chain)vertices.push(chain.at(k));
       else for(let i=0;i<=Number(!!P.X);i++)for(let j=0;j<=Number(!!P.V);j++)vertices.push(at(k,i,j));
     }
-    let bands='',nodes='',hint='';
+    let bands='',nodes='',faded='',hint='';
     // Paint each plane in depth order, even after a row swap. The lit
     // paths get their own layers above the faded background.
-    const layers=['','',''],lit=['','',''];
+    const layers=['','',''];
     const selected=S.view==='highlight'&&!S.cosets;
     const cosets=new Map([[key(one),0]]);
     if(S.cosets&&H.indexIn(A)<=palette.length){
@@ -335,11 +358,11 @@ const Draw=(()=>{
         if(eq(inv(b),b)&&(tx<0||!tx&&ty<0))continue;
         if(!tx&&!ty)continue;
         const directed=!eq(b,inv(b));
-        const id=key(a)+'/'+key(c),edge=trace?.edges.get(id);
+        const id=key(a)+'/'+key(c);
         const seen=trail.has(id);
         const live=currentMove&&(eq(a,S.current)&&eq(b,currentMove)||eq(c,S.current)&&eq(inv(b),currentMove));
         if(index>=H.gens.length&&!live)continue;
-        const color=generatorColor(S,b), sw=live?5:edge?.composite?4.5:edge||seen?3.8:chain?3.3:2.55;
+        const color=generatorColor(S,b), sw=live?5:seen?3.8:chain?3.3:2.55;
         // Long jumps have their own arched track above/below the row.
         const long=Math.abs(tx)>dx*1.52;
         const arc=long&&!P.X&&!P.V&&H.gens.length===2;
@@ -356,16 +379,7 @@ const Draw=(()=>{
         if(chain||long||moves.filter(m=>family(m)===family(b)).length>1)
           body+='<foreignObject x="'+(mx-25)+'" y="'+(my+(arc?(bend<0?-25:3):bend<0?3:-25))+'" width="50" height="22"><div class="edge-name" style="color:'+color+'">'+math(generatorName(S,b))+'</div></foreignObject>';
         const layer=box?2-coords(a).j-coords(c).j:1;
-        if(edge){
-          // Keep the generator colors and arrowheads. The fourth side
-          // runs beside them, even on edges shared by the two routes.
-          if(edge.direct){
-            const side=ty?Math.sign(ty):Math.sign(tx)*(arc?-Math.sign(bend):!chain&&y<h/2?-1:1);
-            const offset=side*8/Math.hypot(tx,ty),ox=-ty*offset,oy=tx*offset;
-            body+='<path class="direct-path" transform="translate('+ox+' '+oy+')" d="'+d+'" fill="none" stroke="#8b34c6" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="5 6"/>';
-          }
-          lit[layer]+='<g class="path-edge" data-edge="'+id+'">'+body+'</g>';
-        }else if(live){
+        if(live){
           layers[layer]+=line('#ffd35c',10)+body;
           const p=eq(a,S.current)?anim.q:1-anim.q;
           hint='<circle cx="'+(x+p*tx)+'" cy="'+(y+p*ty+2*p*(1-p)*bend)+'" r="7" fill="#ffce27" stroke="#76550a" stroke-width="1.5"/>';
@@ -379,7 +393,7 @@ const Draw=(()=>{
       const reduced=chain?alternatingWord(S,chain.coordinate(a)):'';
       const geometric=chain?generatorName(S,a):label(a);
       const title=masked?'?':chain?(o.words?reduced:geometric):nodeLabel(a,P,o.words,o.rtl);
-      const scale=Math.min(1,zoom*1.2,box?depth/32:dx/62),radius=(box?20:21)*scale;
+
       const wide=title.replace(/<[^>]+>/g,'').length;
       const size=Math.max(10,Math.min(20,58/wide))*scale;
       const fill=active?'#fff4bd':goal?'#f3e9ff':onPath?'white':tint;
@@ -390,9 +404,10 @@ const Draw=(()=>{
         '<foreignObject x="'+(-dx/2)+'" y="27" width="'+dx+'" height="32" pointer-events="none"><div class="node-label reduced" style="font-size:'+Math.min(18,dx/6)+'px">'+math(o.words?geometric:reduced)+'</div></foreignObject>':'';
       const content=circle+'<foreignObject x="-40" y="-17" width="80" height="34" pointer-events="none"><div class="node-label" style="font-size:'+size+'px">'+math(title)+'</div></foreignObject>'+badge+secondLabel;
       const intensity=trace?(onPath?1:.28):active?1:opacity;
-      nodes+='<g transform="translate('+x+' '+y+')" opacity="'+intensity+'">'+button(a,masked?'Hidden result':describe(a),content,'node')+'</g>';
+      const node='<g transform="translate('+x+' '+y+')" opacity="'+intensity+'">'+button(a,masked?'Hidden result':describe(a),content,'node')+'</g>';
+      if(trace&&!onPath)faded+=node;else nodes+=node;
     }
-    return svg(w,h,bands+layers.join('')+lit.join('')+nodes+hint);
+    return svg(w,h,bands+layers.join('')+faded+(trace?.overlay||'')+nodes+hint);
   }
-  return {motifIcon,col,num,math,letters,label,short,ink,word,fri,abstract,presentation,strip,graph,describe,layout,crossedBox,generatorName,generatorColor,generatorInk};
+  return {motifIcon,col,num,math,letters,label,short,ink,word,frz,abstract,presentation,strip,graph,describe,layout,crossedBox,generatorName,generatorColor,generatorInk};
 })();

@@ -2,14 +2,14 @@
   'use strict';
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
   const {E,one,eq,key,decode,t,h,v,r,g,mul,inv,product,subgroup,groups,iuc,defaults,choices,parse,path}=Frieze;
-  const {col,math,letters,label,ink,word,fri,abstract,presentation,strip,graph,describe}=Draw;
+  const {col,math,letters,label,ink,word,frz,abstract,presentation,strip,graph,describe}=Draw;
   const modal=$('#dialog'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const narrow=matchMedia('(max-width: 720px)');
   const opts={numbers:true,shade:true,track:true,axes:true,centers:true,period:false,all:false,motif:'book',
     words:false,rtl:false,steps:false,reveal:true};
   const S={opts,graph:{zoom:1,pan:0},strip:{zoom:1,pan:0}};
   const pressed=b=>'aria-pressed="'+!!b+'"';
-  const name=n=>math(fri(n))+' <span class="iuc">'+iuc[n]+'</span>';
+  const name=n=>math(frz(n))+' <span class="iuc">'+iuc[n]+'</span>';
   const action=(a,text,ic='')=>'<button data-action="'+a+'">'+(ic?icon(ic,16):'')+text+'</button>';
   const genInk=a=>Draw.generatorInk(S,a);
   const format=arr=>word(arr,opts.rtl,S.line?genInk:ink);
@@ -75,7 +75,7 @@
       return '<button data-group="'+n+'" '+pressed(S.n===n)+'><span class="sample">'+sample+'</span><span>'+name(n)+'</span></button>';
     }).join('');
     const linePresentation=S.line&&S.H.indexIn(S.A)===1;
-    $('#presentation').innerHTML=math(fri(S.n)+' = '+(linePresentation?pairPresentation():presentation(S.A)))+
+    $('#presentation').innerHTML=math(frz(S.n)+' = '+(linePresentation?pairPresentation():presentation(S.A)))+
       (opts.reveal?math(' ≅ '+abstract(S.A)):'');
     $('#choices').innerHTML=S.choices.map((a,i)=>{
       const enabled=S.H.gens.some(b=>eq(a,b));
@@ -110,7 +110,7 @@
     const {A,H}=S,index=H.indexIn(A);
     const generators=math('⟨'+(H.gens.map(genInk).join(', ')||'1')+'⟩');
     const facts=opts.reveal?'<div class="facts flex">'+
-      (H.type?math(fri(H.type)+' ≅ '+abstract(H))+'<span>IUC: <i class="iuc">'+iuc[H.type]+'</i></span>':
+      (H.type?math(frz(H.type)+' ≅ '+abstract(H))+'<span>IUC: <i class="iuc">'+iuc[H.type]+'</i></span>':
         'Order '+H.size+' '+math(abstract(H)))+
       '<span>Index <b>'+(index===Infinity?'∞':index)+'</b></span>'+
       (H.d?'<span>Period '+math(ink(E(H.d)))+'</span>':'')+'</div>':action('reveal','Reveal type');
@@ -190,7 +190,7 @@
         '<span>'+note+'</span><span class="example">'+picture(one)+arrow(first)+picture(first)+arrow(second)+picture(result)+'</span>'+
         '<span>'+steps+' &nbsp; '+word([h,t],false)+math(' = '+ink(result))+'</span></button>';
     };
-    open('Reading order','<div class="reading-guide"><p>Which move comes first in '+word([h,t],false)+'? Follow the pair numbered 0 in '+math(fri(1))+'.</p>'+
+    open('Reading order','<div class="reading-guide"><p>Which move comes first in '+word([h,t],false)+'? Follow the pair numbered 0 in '+math(frz(1))+'.</p>'+
       example(false)+example(true)+
       '<p>The pair ends one step to the right in the first example and one step to the left in the second.</p>'+
       '<p>Choose a convention above. Your current picture stays in place. The app rewrites your moves in the chosen order.</p></div>');
@@ -215,7 +215,7 @@
       const list=$('#entry').value.trim().split(/[,\s]+/).filter(Boolean).map(parse);
       const error=!list.length||list.some(a=>!a)?'Use a valid symbol and an integer between −10⁹ and 10⁹.':
         list.some(a=>eq(a,one))?'The identity adds no new moves.':
-        list.some(a=>!S.A.has(a))?'That set contains a symmetry outside this group. Try Fri₁.':'';
+        list.some(a=>!S.A.has(a))?'That set contains a symmetry outside this group. Try Frz₁.':'';
       if(error){$('#error').textContent=error;return}
       const gens=$('#replace').checked?[]:[...S.H.gens];
       for(const a of list){
@@ -292,9 +292,13 @@
   function conjugationPicker(){
     const {targets,by}=Frieze.conjugationChoices(S.A);
     function buttons(name,items,title){
+      const a=S[name],symbol=Frieze.family(a);
+      const value=symbol+(symbol==='v'?'':symbol==='t'?(a.n===1?'':'^'+a.n):'_'+a.n);
       return '<div class="pick" role="group" aria-label="'+title+'"><h3>'+title+'</h3>'+
-        items.map(move=>'<button data-pick="'+name+'" data-value="'+key(move)+'" '+pressed(eq(move,S[name]))+
-          ' title="'+describe(move)+'" style="--c:'+col(move)+'">'+math(indexed(move))+'</button>').join('')+'</div>';
+        items.map(move=>'<button data-pick="'+name+'" data-value="'+key(move)+'" '+pressed(eq(move,a))+
+          ' title="'+describe(move)+'" style="--c:'+col(move)+'">'+math(indexed(move))+'</button>').join('')+
+        '<form class="custom-pick" data-field="'+name+'"><input required spellcheck="false" autocomplete="off" aria-label="'+title+'" value="'+value+
+        '" title="Enter a symmetry such as h_3, r_-1, t^2 or g"><button aria-label="Apply '+title+'" title="Apply">'+icon('check',15)+'</button></form></div>';
     }
     return '<div class="conjugation-picker">'+buttons('target',targets,'Conjugate')+buttons('by',by,'By')+
       '<label><input id="hide-answer" type="checkbox" '+(S.hideAnswer?'checked':'')+'>Hide answer</label></div>';
@@ -341,27 +345,18 @@
     const row=$('#paths');
     row.hidden=!isConjugation();
     if(row.hidden){S.trace=null;row.innerHTML='';return}
-    S.trace=Frieze.conjugationPaths(selectedPaths(),S.H);
-    for(const p of S.trace)p.available=!!p.steps&&(S.view!=='only'||S.H.has(p.from));
-    const visible=S.trace.slice(0,S.hideAnswer?3:4);
-    if(!visible[S.side]?.available)S.side=-1;
-    const buttons=visible.map((p,i)=>{
-      const direct=i===3,caption=math(indexed(p.move));
+    S.trace=Frieze.conjugationPaths(selectedPaths());
+    for(const p of S.trace)p.available=S.view!=='only'||(S.H.has(p.from)&&S.H.has(p.to));
+    const order=S.hideAnswer?[0,1]:[0,1,3,2];
+    if(!order.includes(S.side)||!S.trace[S.side]?.available)S.side=-1;
+    const buttons=order.map(i=>{
+      const p=S.trace[i],direct=i===3,caption=math(indexed(p.move));
       const lead=direct?'<span class="caption">or</span>':i?'<span aria-hidden="true">→</span>':'';
       return lead+'<button data-side="'+i+'" '+pressed(S.side===i)+(p.available?'':' disabled')+
-        ' style="--c:'+(direct?'#8b34c6':col(p.move))+'" title="Highlight path '+(i+1)+'">'+
+        ' style="--c:'+(direct?'#8b34c6':col(p.move))+'" title="Highlight '+['top','right','bottom','left'][i]+' arrow">'+
         (direct?'<span class="direct-key"></span>':'')+caption+'</button>';
     }).join('');
-    const chosen=visible[S.side]||visible[3];
-    let note='';
-    if(S.side===-1&&visible.some(p=>!p.available)){
-      note=visible.some(p=>!S.H.has(p.move))?'Some moves are outside the generated subgroup.':
-        'Some paths are too long to show.';
-    }else if(chosen?.steps?.length>20){
-      note=chosen.steps.length+' generator steps';
-    }else if(chosen?.steps?.length>1){
-      note=math(indexed(chosen.move)+' = ')+word(chosen.steps,opts.rtl,genInk);
-    }
+    const note=order.some(i=>!S.trace[i].available)?'Choose Full group to see all corners.':'';
     row.innerHTML='<div class="flex path-picker" role="group" aria-label="Highlight a path through the Cayley graph">'+
       '<button data-side="-1" '+pressed(S.side===-1)+'>All paths</button>'+buttons+'</div>'+
       (note?'<div class="path-key">'+note+'</div>':'');
@@ -420,7 +415,7 @@
         tx=(x+u)/2;ty=ey+32;
       }
       const symbol=direct?resultLabel(move):focus||conjugating?indexed(move):Draw.short(move);
-      arrows+='<path d="'+line+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'+
+      arrows+='<path d="'+line+'" fill="none" stroke="'+c+'" stroke-width="2.5"'+(direct?' stroke-dasharray="7 5"':'')+'/>' +
         '<path d="M0 0L-11 5V-5Z" transform="translate('+ex+' '+ey+') rotate('+angle+')" fill="'+c+'"/>'+
         '<foreignObject x="'+(tx-42)+'" y="'+(ty-18)+'" width="84" height="36"><div class="arrow-tag" style="color:'+c+'">'+math(symbol)+'</div></foreignObject>';
     }
@@ -433,7 +428,8 @@
         route.forEach((pos,i)=>{
           const move=moves[i]||one;
           point=mul(point,move);
-          arrow(prev,pos,move,triangle&&route===routeB,conjugating&&route===routeB);
+          if(conjugating&&route===routeA&&i===2)arrow(pos,prev,inv(move));
+          else arrow(prev,pos,move,triangle&&route===routeB,conjugating&&route===routeB);
           if(pos!==end)drawTile(pos,point);
           prev=pos;
         });
@@ -554,19 +550,19 @@
       open('Using the frieze explorer','<p>Choose a group across the top. Click a switchboard key, a dashed line, a green center or the horizontal axis to apply a motion. The green and gold outline marks the tracked motif. Gold marks the current vertex outside Conjugation.</p>'+
         '<p>Drag either diagram horizontally. Use − and + to zoom, and the home icon to recenter. Reset clears the path.</p>'+
         '<p>Check generators to draw their edges. View subgroup fades the other components. Subgroup only redraws the identity component on its own. Color cosets shows all components together.</p>'+
-        '<p>In Fri₁, replace h or v with r. Use Rearrange to put the crossing edges along the sides of the box. Uncheck it to return to the original layout.</p>'+
+        '<p>In Frz₁, replace h or v with r. Use Rearrange to put the crossing edges along the sides of the box. Uncheck it to return to the original layout.</p>'+
         '<p>Click a vertex to go there. Step by step uses a shortest path when available. Across components or for very long paths, it applies the net motion. Compare paths saves A and starts B at the identity.</p>'+
-        '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Fri₁, even in subgroups.</p>'+
+        '<p>Here '+math('h = h<sub>0</sub>, r = r<sub>0</sub>, v = g<sub>0</sub>')+' and '+math('g = g<sub>1</sub> = tv')+'. Indices and periods use the original grid of Frz₁, even in subgroups.</p>'+
         '<p>Use Numbers beside the motifs to toggle numbering. Relations always uses numbered book motifs. Follow the blue column against the fixed grid. For a mirror or center between columns, follow both neighbors.</p>'+
-        '<p>In Conjugation, follow the three arrows clockwise from the top left, then compare with the direct purple arrow. Hide the answer to predict its label.</p>'+
-        '<p>The graph shows the four paths while the frieze moves. Gold marks the start and purple marks the endpoint. Purple dashes follow the direct side of the diagram along generator edges. Follow an arrow backward for an inverse. Select a path above the graph to see it alone.</p>'+
+        '<p>In Conjugation, start at the top left and compare the two routes to the bottom right. Hide the answer to predict its label.</p>'+
+        '<p>The graph shows the four paths while the frieze moves. Gold marks the start and purple marks the endpoint. The four labeled arrows overlay the generator graph. The dashed purple arrow is the conjugate. Select a path above the graph to see it alone.</p>'+
         '<p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
       open('Things to try',[
-        ['curtains','Find the two cosets of ⟨g,h⟩','Remove t and v from Fri₁ and add g. The glide crosses the box with each step. Color cosets reveals two interlocking curtains. Turn it off to isolate the identity component.'],
-        ['adjacent','Two reflections generate an infinite line','Start with ⟨h₀, h₁⟩ in Fri₃. Play both products, then switch to translation and reflection under Generating sets. How does the line become a ladder?'],
-        ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with ⟨h₀, h₁⟩ inside Fri₁. What changes about the period and index?'],
+        ['curtains','Find the two cosets of ⟨g,h⟩','Remove t and v from Frz₁ and add g. The glide crosses the box with each step. Color cosets reveals two interlocking curtains. Turn it off to isolate the identity component.'],
+        ['adjacent','Two reflections generate an infinite line','Start with ⟨h₀, h₁⟩ in Frz₃. Play both products, then switch to translation and reflection under Generating sets. How does the line become a ladder?'],
+        ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with ⟨h₀, h₁⟩ inside Frz₁. What changes about the period and index?'],
         ['four','A finite subgroup','Start with ⟨h, v⟩. How many vertices can you reach?'],
         ['conjugation','Conjugation preserves structure','Follow the blue pair through t, h₀ and t⁻¹. Try h₁ instead of h₀. Which axes can you reach from each mirror?'],
         ['relation','Move a mirror','Compare hᵢ followed by t with a single reflection. Change i and play both paths.']
@@ -634,6 +630,22 @@
       select(1,[h,d.idea==='four'?v:E(d.idea==='apart'?2:1,1)]);
       S.view='highlight';render();
     }
+  });
+  document.addEventListener('submit',e=>{
+    const field=e.target.dataset.field;
+    if(!field)return;
+    e.preventDefault();
+    const picks={};
+    for(const input of $$('.custom-pick input')){
+      const a=parse(input.value);
+      if(!a||eq(a,one)||!S.A.has(a)){
+        input.setCustomValidity(!a?'Try h_3, r_-1, t^2 or g.':eq(a,one)?'Choose a nonidentity symmetry.':'This symmetry is outside the selected frieze group.');
+        input.oninput=()=>input.setCustomValidity('');
+        return input.reportValidity();
+      }
+      picks[input.form.dataset.field]=a;
+    }
+    stop();Object.assign(S,picks);S.step=0;S.side=-1;S.graph.pan=0;status();relations();scenes();
   });
   document.addEventListener('change',e=>{
     const el=e.target,k=el.dataset.opt;

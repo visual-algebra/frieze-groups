@@ -1,4 +1,4 @@
-// Units are the period of Fri_1.  The bits in f reverse x and y respectively.
+// Units are the period of Frz_1.  The bits in f reverse x and y respectively.
 // Products store actions in time order, independently of word display order.
 const Frieze = (() => {
   const E=(n=0,f=0)=>({n,f}), one=E(), t=E(1), h=E(0,1), v=E(0,2), r=E(0,3), g=E(1,2);
@@ -80,18 +80,12 @@ const Frieze = (() => {
     const moves=rtl?[inv(x),y,x]:[x,y,inv(x)];
     return [moves,[product(moves)]];
   }
-  // Resolve each arrow of the square into edges of the selected Cayley
-  // graph. In particular the conjugate need not itself be a generator.
-  function conjugationPaths([moves,[result]],H){
-    const first=moves[0],second=mul(first,moves[1]);
-    return [...moves,result].map((move,i)=>{
-      const from=[one,first,second,one][i],to=mul(from,move);
-      // Prefer h t^j (or r t^j) for the direct side when shortest paths
-      // tie. This separates it from the initial translation in the square.
-      const gens=i===3?[...H.gens].sort((a,b)=>(b.f&1)-(a.f&1)):H.gens;
-      const steps=path(from,to,gens),points=[from];
-      if(steps)for(const step of steps)points.push(mul(points.at(-1),step));
-      return {from,to,move,steps,points};
+  // xyx⁻¹ = z gives xy = zx. Both horizontal arrows carry the
+  // first motion in time order, including for right-to-left playback.
+  function conjugationPaths([[first,middle],[result]]){
+    return [[one,first],[first,middle],[result,first],[one,result]].map(([from,move])=>{
+      const to=mul(from,move);
+      return {from,move,to,points:[from,to]};
     });
   }
   function conjugationChoices(A){
