@@ -29,6 +29,17 @@ const assert=require('node:assert/strict');
     for(const file of ['index.html','dist/Frieze Groups.html']){
       await p.goto(pathToFileURL(file).href);await p.evaluate(()=>document.fonts.ready);
       assert(await p.isChecked('[data-opt=numbers]'));
+      const centerNumbers=()=>p.locator('#strip .motif-number').evaluateAll(labels=>
+        labels.filter(label=>Math.abs(+label.getAttribute('x')-label.ownerSVGElement.viewBox.baseVal.width/2)<1)
+          .map(label=>label.textContent));
+      for(let n=1;n<=7;n++){
+        await move('1:0');
+        assert.deepEqual(await centerNumbers(),['−'+n,'−'+n]);
+      }
+      await move('-1:0');
+      assert.deepEqual(await centerNumbers(),['−6','−6']);
+      await action('reset');
+      assert.deepEqual(await centerNumbers(),['0','0']);
       await summary(/IUC: p2mm/);
       assert(await p.isHidden('#arrange'));
       await click('[data-gen="0:2"]');await click('[data-gen="0:3"]');

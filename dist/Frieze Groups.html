@@ -1041,13 +1041,11 @@ const Draw=(()=>{
     if(S.H.indexIn(S.A)===1)S.cosets=false;
     render();
   }
-  function fit(){
+  function fitGraph(){
     const {P,dx,coordinate}=Draw.layout(S), a=S.current;
     if(!P.has(a))return;
     const k=coordinate(a),bounds=$('#canvas').clientWidth/(2*dx)-.65;
     if(!isConjugation()&&Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
-    const focus=a.n+Frieze.sx(a)*(S.pattern?(S.H.X?.n||0)/2:0);
-    if(Math.abs(focus-S.strip.pan)>$('#strip').clientWidth/(276*S.strip.zoom)-.45)S.strip.pan=focus;
   }
   function scenes(anim=frame,playing=false){
     for(const [id,draw] of [['strip',strip],['canvas',graph]]){
@@ -1151,7 +1149,7 @@ const Draw=(()=>{
         scenes(frame,true);requestAnimationFrame(tick);return;
       }
       frame=null;S.current=mul(S.current,move);S.moves.push(move);S.last=move;
-      fit();status();if(S.saved)relations();scenes(null,true);run();
+      fitGraph();status();if(S.saved)relations();scenes(null,true);run();
     }
     tick(start);
   }
@@ -1496,7 +1494,7 @@ const Draw=(()=>{
     reset(){home();S.saved=null;S.step=0;render()},
     undo(){
       stop();S.moves.pop();S.current=product(S.moves);S.last=S.moves.at(-1);
-      fit();status();relations();scenes();
+      fitGraph();status();relations();scenes();
     },
     replay(){const moves=S.moves;home();status();apply(moves)},
     compare(){
@@ -1508,7 +1506,7 @@ const Draw=(()=>{
       if(S.relation&&!S.saved)return actions.closeRelations();
       S.saved=null;S.relation=S.n===1?8:1;S.index=0;S.step=0;showRelations();
     },
-    closeRelations(){S.relation=null;S.saved=null;fit();render()},
+    closeRelations(){S.relation=null;S.saved=null;fitGraph();render()},
     both:()=>play(2),
     next(){
       if(busy)return;
@@ -1594,7 +1592,7 @@ const Draw=(()=>{
       if(S.view!=='only')S.pattern=false;
       if(S.view!=='highlight')S.cosets=false;
       if(S.view==='only'&&(!S.H.has(S.current)||busy))home();
-      fit();return render();
+      fitGraph();return render();
     }
     if(d.zoom){
       const scene=S[b.parentNode.dataset.target];
@@ -1650,7 +1648,7 @@ const Draw=(()=>{
     }
     if(el.id==='index'){S.index=Math.min(10000,Math.max(-10000,Math.trunc(+el.value)));S.step=0;relations()}
     if(el.id==='hide-answer'){S.hideAnswer=el.checked;S.side=-1;status();relations();scenes()}
-    if(el.id==='rearrange'){S.rearrange=el.checked;fit();scenes()}
+    if(el.id==='rearrange'){S.rearrange=el.checked;fitGraph();scenes()}
     if(el.id==='cosets'){
       S.cosets=el.checked;
       if(S.cosets){S.pattern=false;S.view='highlight'}
