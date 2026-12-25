@@ -28,6 +28,31 @@ const assert=require('node:assert/strict');
     }
     for(const file of ['index.html','dist/Frieze Groups.html']){
       await p.goto(pathToFileURL(file).href);await p.evaluate(()=>document.fonts.ready);
+      assert.equal(await p.locator('#directory a').count(),7);
+      assert.equal(await p.locator('#starters a').count(),6);
+      for(const width of [320,390,840,900,1280]){
+        await p.setViewportSize({width,height:800});
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Home overflow '+width);
+      }
+      for(const href of await p.locator('#landing a').evaluateAll(links=>links.map(a=>a.hash))){
+        await click('a[href="'+href+'"]');
+        await p.waitForSelector('#explorer');
+        const groupNumber=href.startsWith('#frz')?href.slice(-1):href==='#adjacent'?'3':'1';
+        assert.equal(await p.locator('#groups [aria-pressed=true]').getAttribute('data-group'),groupNumber);
+        if(href==='#conjugation'||href==='#relation')assert(await p.isVisible('#relations'));
+        await click('a[href="#home"]');
+        await p.waitForSelector('#landing');
+      }
+      await click('a[href="#curtains"]');
+      await p.waitForSelector("#summary");
+      await summary(/Frz2.*Index 2/);
+      await p.goBack();
+      await p.waitForSelector('#landing');
+      await p.goForward();
+      await p.waitForSelector('#summary');
+      await summary(/Frz2.*Index 2/);
+      await click('a[href="#home"]');
+      await click('a[href="#frz1"]');
       assert(await p.isChecked('[data-opt=numbers]'));
       const centerNumbers=()=>p.locator('#strip .motif-number').evaluateAll(labels=>
         labels.filter(label=>Math.abs(+label.getAttribute('x')-label.ownerSVGElement.viewBox.baseVal.width/2)<1)

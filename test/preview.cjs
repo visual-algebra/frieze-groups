@@ -8,6 +8,8 @@ p.on('pageerror',e=>console.log(e));p.setDefaultTimeout(3000);
 await p.goto(pathToFileURL('index.html').href);
 await p.evaluate(()=>document.fonts.ready);
 const snap=name=>p.screenshot({path:'/tmp/frieze-'+name+'.png',fullPage:true});
+await snap('home');
+await p.click('a[href="#frz1"]');
 await snap('main');
 const graph=name=>p.locator('#graph').screenshot({path:'/tmp/frieze-'+name+'.png'});
 await p.click('[data-gen="0:2"]');await p.click('[data-gen="0:3"]');await graph('crossed');

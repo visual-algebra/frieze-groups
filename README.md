@@ -5,6 +5,11 @@
 Open [index.html](index.html) in a browser, or share [Frieze Groups.html](dist/Frieze%20Groups.html) as a single file. Both run offline. The app pairs the friezes from Chapter 1 of Matthew Macauley’s *Visual Algebra* with Cayley graphs from Chapter 2 and conjugation diagrams from Chapter 3.
 
 ![The two cosets of the glide and reflection subgroup in the box graph](two-curtains.png)
+
+## Home
+
+Choose one of the seven patterns to open its frieze and Cayley graph, or start with a prepared example. Select **Home** to return. Each starting point has its own link, such as [Frz₁](index.html#frz1) or [Two reflections](index.html#adjacent).
+
 ## A first exploration
 
 1. Start with Frz₁. Uncheck t and v, check g, then check **Color cosets**. The two cosets of ⟨g,h⟩ form interlocking curtains in the box graph. You can also open this example from **Things to try**.

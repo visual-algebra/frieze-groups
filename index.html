@@ -71,8 +71,9 @@
 </svg>
         Visual Algebra
       </a>
-      <h1>Frieze groups</h1>
-      <div class="tools">
+      <h1 tabindex="-1">Frieze groups</h1>
+      <div class="tools" hidden>
+        <a href="#home" aria-label="Home" title="Home"><span data-icon="home"></span><span>Home</span></a>
         <button data-action="reading" aria-haspopup="dialog" title="How to read products"><span id="order"></span><span data-icon="chevron"></span></button>
         <button data-action="relations"><span data-icon="compare"></span>Relations</button>
         <button data-action="ideas" class="tint"><span data-icon="bulb"></span>Things to try</button>
@@ -81,6 +82,17 @@
     </div>
   </header>
   <main class="wrap">
+    <div id="landing" hidden>
+      <section>
+        <h2 tabindex="-1">Choose a frieze group</h2>
+        <nav id="directory" aria-label="All seven frieze groups"></nav>
+      </section>
+      <section>
+        <h2>Start with an example</h2>
+        <nav id="starters" aria-label="Examples"></nav>
+      </section>
+    </div>
+    <div id="explorer" hidden>
     <div class="toolbar">
       <nav id="groups" aria-label="Frieze group"></nav>
       <button data-action="display" class="settings"><span data-icon="sliders"></span>Display<span data-icon="chevron"></span></button>
@@ -140,6 +152,7 @@
       <div id="summary"></div>
     </section>
     <div id="live" role="status" class="sr-only"></div>
+    </div>
     <noscript>Enable JavaScript to explore the frieze groups.</noscript>
   </main>
   <footer class="va-footer">

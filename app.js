@@ -557,14 +557,7 @@
         '<p>The word is read '+(opts.rtl?'right to left':'left to right')+'. Select the reading direction in the top bar to see both conventions. Shading and tracking are visual aids and do not define the symmetry group.</p>');
     },
     ideas(){
-      open('Things to try',[
-        ['curtains','Find the two cosets of ⟨g,h⟩','Remove t and v from Frz₁ and add g. The glide crosses the box with each step. Color cosets reveals two interlocking curtains. Turn it off to isolate the identity component.'],
-        ['adjacent','Two reflections generate an infinite line','Start with ⟨h₀, h₁⟩ in Frz₃. Play both products, then switch to translation and reflection under Generating sets. How does the line become a ladder?'],
-        ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with ⟨h₀, h₁⟩ inside Frz₁. What changes about the period and index?'],
-        ['four','A finite subgroup','Start with ⟨h, v⟩. How many vertices can you reach?'],
-        ['conjugation','Conjugation preserves structure','Follow the blue pair through t, h₀ and t⁻¹. Try h₁ instead of h₀. Which axes can you reach from each mirror?'],
-        ['relation','Move a mirror','Compare hᵢ followed by t with a single reflection. Change i and play both paths.']
-      ].map(([id,title,p])=>'<button class="idea" data-idea="'+id+'"><b>'+title+'</b><span>'+p+'</span></button>').join(''));
+      open('Things to try',ideas.map(([id,title,p])=>'<button class="idea" data-idea="'+id+'"><b>'+title+'</b><span>'+p+'</span></button>').join(''));
     }
   };
   document.addEventListener('click',e=>{
@@ -580,7 +573,7 @@
     }
     if(d.reading){opts.rtl=d.reading==='rtl';S.step=0;modal.close();return render()}
     if(d.motif){opts.motif=d.motif;return render()}
-    if(d.group)return select(+d.group);
+    if(d.group)return navigate('frz'+d.group);
     if(d.gen||d.remove){
       const id=d.gen||d.remove,remaining=S.H.gens.filter(a=>key(a)!==id);
       if(d.remove)S.choices=S.choices.filter(a=>key(a)!==id);
@@ -619,15 +612,7 @@
     }
     if(d.rel){S.relation=+d.rel;S.step=0;return relations()}
     if(d.play!==undefined)return play(+d.play);
-    if(d.idea){
-      modal.close();
-      if(d.idea==='curtains')return actions.curtains();
-      if(d.idea==='adjacent')return select(3,[h,E(1,1)]);
-      if(d.idea==='conjugation'){select(1);S.relation='conjugation';return showRelations()}
-      if(d.idea==='relation'){select(1);S.relation=8;S.index=1;return showRelations()}
-      select(1,[h,d.idea==='four'?v:E(d.idea==='apart'?2:1,1)]);
-      S.view='highlight';render();
-    }
+    if(d.idea)navigate(d.idea);
   });
   document.addEventListener('submit',e=>{
     const field=e.target.dataset.field;
@@ -691,5 +676,65 @@
     new ResizeObserver(()=>scenes()).observe(el);
   }
   narrow.addEventListener('change',()=>{if(S.relation)relations()});
-  select(1);
+  const ideas=[
+    ['curtains','Find the two cosets of ⟨g,h⟩','Remove t and v from Frz₁ and add g. The glide crosses the box with each step. Color cosets reveals two interlocking curtains. Turn it off to isolate the identity component.'],
+    ['adjacent','Two reflections generate an infinite line','Start with ⟨h₀, h₁⟩ in Frz₃. Play both products, then switch to translation and reflection under Generating sets. How does the line become a ladder?'],
+    ['apart','Move the second mirror','Compare ⟨h₀, h₂⟩ with ⟨h₀, h₁⟩ inside Frz₁. What changes about the period and index?'],
+    ['four','A finite subgroup','Start with ⟨h, v⟩. How many vertices can you reach?'],
+    ['conjugation','Conjugation preserves structure','Follow the blue pair through t, h₀ and t⁻¹. Try h₁ instead of h₀. Which axes can you reach from each mirror?'],
+    ['relation','Move a mirror','Compare hᵢ followed by t with a single reflection. Change i and play both paths.']
+  ];
+  const prompts={
+    curtains:'Can you trace both interlocking curtains in the box graph?',
+    adjacent:'Multiply two reflections in opposite orders. Which way do you move?',
+    apart:'Move the mirrors farther apart. What happens to the shortest translation?',
+    four:'How many vertices can you reach using just two perpendicular mirrors?',
+    conjugation:'Translate, reflect, then translate back. Where is the new mirror?',
+    relation:'Which single reflection has the same effect as a reflection followed by a translation?'
+  };
+  function buildLanding(){
+    const arrow='<span class="forward" aria-hidden="true">→</span>';
+    $('#directory').innerHTML=groups.slice(1).map((A,i)=>{
+      const n=i+1;
+      const preview=strip({A,H:A,current:one,view:'ambient',sample:true,opts:{motif:'book',shade:true}},164,40,null,true);
+      return '<a href="#frz'+n+'"><span>'+name(n)+'</span><span class="preview" aria-hidden="true">'+preview+
+        '</span>'+math('⟨'+defaults[n].map(ink).join(', ')+'⟩')+arrow+'</a>';
+    }).join('');
+    $('#starters').innerHTML=ideas.map(([id,title])=>
+      '<a href="#'+id+'"><span>'+title+'<small>'+prompts[id]+'</small></span>'+arrow+'</a>').join('');
+  }
+  function navigate(id){
+    if(location.hash!=='#'+id)history.pushState(null,'','#'+id);
+    route();
+  }
+  const appTitle=document.title;
+  function route(initial=false){
+    const id=location.hash.slice(1),group=/^frz([1-7])$/.exec(id);
+    const example=ideas.find(([key])=>key===id);
+    const landing=!group&&!example;
+    const title=group?'Frz'+'₀₁₂₃₄₅₆₇'[+group[1]]:example?.[1];
+    document.title=landing?appTitle:title+' · '+appTitle;
+    stop();
+    modal.close();
+    if($('#graph').classList.contains('full'))actions.expand();
+    $('#landing').hidden=!landing;
+    $('#explorer').hidden=$('.tools').hidden=landing;
+    if(!initial)$(landing?'#landing h2':'h1').focus({preventScroll:true});
+    window.scrollTo(0,0);
+    if(landing)return;
+    if(group)return select(+group[1]);
+    if(id==='curtains')return actions.curtains();
+    if(id==='adjacent')return select(3,[h,E(1,1)]);
+    if(id==='conjugation'||id==='relation'){
+      select(1);
+      S.relation=id==='conjugation'?'conjugation':8;
+      if(id==='relation')S.index=1;
+      return showRelations();
+    }
+    select(1,[h,id==='four'?v:E(2,1)]);
+    S.view='highlight';render();
+  }
+  buildLanding();
+  window.addEventListener('hashchange',()=>route());
+  route(true);
 })();
