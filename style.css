@@ -364,3 +364,4 @@ select,input:not([type=checkbox]){padding:6px 10px;border-radius:7px;background:
   #va-example{margin-top:10px;padding:8px 6px 8px 12px;align-items:flex-start;gap:4px;font-size:14px}
   #va-example strong{display:block;margin:0 0 2px}
 }
+#explorer #va-example{width:100%;margin:0 auto 14px}
