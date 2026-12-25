@@ -349,7 +349,7 @@ const Draw=(()=>{
     }
     for(const a of sources.values()){
       const {x,y}=position(a), member=H.has(a), dim=selected&&!member;
-      const tint=S.cosets?cosetColor(a):selected&&member?palette[0]:'#f1f5f7';
+      const tint=S.cosets?cosetColor(a):selected&&member?palette[0]:'#dfe1e3';
       const opacity=dim?.28:1;
       for(const [index,b] of moves.entries()){
         const c=mul(a,b);
