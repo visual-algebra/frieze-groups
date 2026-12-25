@@ -1,5 +1,15 @@
 (()=>{
   'use strict';
+  // Use the same fixed content as the example chooser.
+  const exampleNote=document.getElementById('va-example');
+  function showExample(title,description){
+    exampleNote.hidden=!title;
+    exampleNote.firstElementChild.innerHTML=title?'<strong>'+title+'</strong> '+description:'';
+  }
+  exampleNote.querySelector('button').addEventListener('click',event=>{
+    event.stopPropagation();
+    showExample();
+  });
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
   const {E,one,eq,key,decode,t,h,v,r,g,mul,inv,product,subgroup,groups,iuc,defaults,choices,parse,path}=Frieze;
   const {col,math,letters,label,ink,word,frz,abstract,presentation,strip,graph,describe}=Draw;
@@ -471,10 +481,10 @@
       '<span class="conclusion">'+(eq(product(pair[0]),product(pair[1]))?' = ':' ≠ ')+'</span><button class="tint" data-play="1">'+icon('play',14)+single+'</button>'+
       (conjugating?'<p class="conjugation-note">'+conjugationNote(pair[1][0])+'</p>'+(S.hideAnswer?'':conjugationRule()):'')+'</div>';
   }
-  function showRelations(){
+  function showRelations(scroll=true){
     S.side=-1;S.graph.pan=0;
     render();
-    $('#relations').scrollIntoView({block:'nearest'});
+    if(scroll)$('#relations').scrollIntoView({block:'nearest'});
   }
   function startPlayback(){
     const pan=S.graph.pan;
@@ -612,7 +622,11 @@
     }
     if(d.rel){S.relation=+d.rel;S.step=0;return relations()}
     if(d.play!==undefined)return play(+d.play);
-    if(d.idea)navigate(d.idea);
+    if(d.idea){
+      navigate(d.idea);
+      const [,title,detail]=ideas.find(([id])=>id===d.idea);
+      showExample(title,detail);
+    }
   });
   document.addEventListener('submit',e=>{
     const field=e.target.dataset.field;
@@ -721,6 +735,7 @@
     $('#explorer').hidden=$('.tools').hidden=landing;
     if(!initial)$(landing?'#landing h2':'h1').focus({preventScroll:true});
     window.scrollTo(0,0);
+    showExample(example?.[1],example && prompts[id]);
     if(landing)return;
     if(group)return select(+group[1]);
     if(id==='curtains')return actions.curtains();
@@ -729,7 +744,7 @@
       select(1);
       S.relation=id==='conjugation'?'conjugation':8;
       if(id==='relation')S.index=1;
-      return showRelations();
+      return showRelations(false);
     }
     select(1,[h,id==='four'?v:E(2,1)]);
     S.view='highlight';render();
