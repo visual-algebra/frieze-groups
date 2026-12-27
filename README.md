@@ -6,6 +6,10 @@ Open [index.html](index.html) in a browser, or share [Frieze Groups.html](dist/F
 
 ![The two cosets of the glide and reflection subgroup in the box graph](two-curtains.png)
 
+## Saving an animation
+
+Make a move or play a path, then choose **Export** beside Replay. Use **Replay** first to include the entire path in the download. Choose **MP4 video** for full HD playback or **Animated GIF** for a continuous loop. MP4 appears when the browser can encode H.264. The browser creates the file locally, including in the standalone edition.
+
 ## Home
 
 Choose one of the seven patterns to open its frieze and Cayley graph, or start with a prepared example. Select **Home** to return. Each starting point has its own link, such as [Frz₁](index.html#frz1) or [Two reflections](index.html#adjacent).
