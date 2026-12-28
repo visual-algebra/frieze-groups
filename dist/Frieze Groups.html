@@ -1604,17 +1604,21 @@ const Draw=(()=>{
     if(S.H.indexIn(S.A)===1)S.cosets=false;
     render();
   }
-  function fitGraph(){
-    const {P,dx,coordinate}=Draw.layout(S), a=S.current;
-    if(!P.has(a))return;
+  function graphCenter(a){
+    const {P,dx,coordinate}=Draw.layout(S);
+    if(!P.has(a))return S.graph.pan;
     const k=coordinate(a),bounds=$('#canvas').clientWidth/(2*dx)-.65;
-    if(!isConjugation()&&Math.abs(k-S.graph.pan)>Math.max(0,bounds))S.graph.pan=k;
+    return !isConjugation()&&Math.abs(k-S.graph.pan)>Math.max(0,bounds)?k:S.graph.pan;
+  }
+  function fitGraph(){
+    S.graph.pan=graphCenter(S.current);
   }
   function scenes(anim=frame,playing=false){
     for(const [id,draw] of [['strip',strip],['canvas',graph]]){
       if(playing&&id==='canvas'&&S.trace)continue;
       const el=$('#'+id+' .drawing');
-      const model=id==='strip'&&S.relation&&!S.pattern?{...S,highlight:highlightColumn(selectedPaths())}:S;
+      const model=id==='canvas'&&anim?.pan!=null?{...S,graph:{...S.graph,pan:anim.pan}}:
+        id==='strip'&&S.relation&&!S.pattern?{...S,highlight:highlightColumn(selectedPaths())}:S;
       if(el.clientWidth&&el.clientHeight)el.innerHTML=draw(model,el.clientWidth,el.clientHeight,anim);
     }
   }
@@ -1710,7 +1714,10 @@ const Draw=(()=>{
       if(token!==version)return;
       const u=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
       if(u<1){
+        // Track an offscreen destination during the move instead of
+        // jumping the viewport to it on the first stationary frame.
         frame={move,q:(1-Math.cos(Math.PI*u))/2};
+        if(!S.trace)frame.pan=S.graph.pan+(graphCenter(mul(S.current,move))-S.graph.pan)*frame.q;
         scenes(frame,true);requestAnimationFrame(tick);return;
       }
       frame=null;S.current=mul(S.current,move);S.moves.push(move);S.last=move;
